@@ -103,10 +103,99 @@
             return;
         }
         if (event.target.type !== 'file') return;
-        if (event.target.files.length > 3) {
-            alert('An observation may have at most 3 photographs.');
-            event.target.value = '';
+        addPhotos(event.target);
+    });
+
+    // Photographs picked for an observation, kept per input so each one can be removed
+    // (and more added) before submitting; the input's own file list is rebuilt from it.
+    const picked = new WeakMap();
+    const MAX_PHOTOS = 3;
+
+    const MAX_BYTES = 10 * 1024 * 1024;
+
+    function addPhotos(input) {
+        const files = picked.get(input) || [];
+        const problems = [];
+        for (const file of input.files) {
+            if (files.some(f => f.name === file.name && f.size === file.size && f.lastModified === file.lastModified)) continue;
+            if (!['image/jpeg', 'image/png'].includes(file.type)) {
+                problems.push(file.name + ' is not a JPEG or PNG image.');
+            } else if (file.size > MAX_BYTES) {
+                problems.push(file.name + ' is larger than 10 MB.');
+            } else if (files.length >= MAX_PHOTOS) {
+                problems.push('An observation may have at most 3 photographs; ' + file.name + ' was not added.');
+            } else {
+                files.push(file);
+            }
         }
+        picked.set(input, files);
+        syncPhotos(input);
+        if (problems.length) notify(input.closest('.images-area'), problems);
+    }
+
+    // In-page notice (replaces the browser alert); dismissible and clears itself.
+    function notify(area, messages) {
+        area.querySelector('.photo-notice')?.remove();
+        const notice = document.createElement('div');
+        notice.className = 'photo-notice';
+        notice.setAttribute('role', 'alert');
+        const list = document.createElement('div');
+        messages.forEach(message => {
+            const line = document.createElement('p');
+            line.textContent = message;
+            list.append(line);
+        });
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'photo-notice-close';
+        close.setAttribute('aria-label', 'Dismiss');
+        close.textContent = '\u00d7';
+        close.addEventListener('click', () => notice.remove());
+        notice.append(list, close);
+        area.prepend(notice);
+        setTimeout(() => notice.remove(), 8000);
+    }
+
+    function syncPhotos(input) {
+        const files = picked.get(input) || [];
+        const transfer = new DataTransfer();
+        files.forEach(file => transfer.items.add(file));
+        input.files = transfer.files;
+
+        const area = input.closest('.images-area');
+        let list = area.querySelector('.photo-previews');
+        if (!list) {
+            list = document.createElement('div');
+            list.className = 'photo-previews';
+            input.closest('label').after(list);
+        }
+        list.querySelectorAll('img').forEach(img => URL.revokeObjectURL(img.src));
+        list.replaceChildren(...files.map((file, index) => {
+            const item = document.createElement('figure');
+            item.className = 'photo-preview';
+            const img = document.createElement('img');
+            img.src = URL.createObjectURL(file);
+            img.alt = file.name;
+            const caption = document.createElement('figcaption');
+            caption.textContent = file.name;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'photo-remove';
+            remove.dataset.index = index;
+            remove.title = 'Remove this image';
+            remove.setAttribute('aria-label', 'Remove ' + file.name);
+            remove.textContent = '\u00d7';
+            item.append(img, caption, remove);
+            return item;
+        }));
+    }
+
+    container.addEventListener('click', event => {
+        const remove = event.target.closest('.photo-remove');
+        if (!remove) return;
+        const input = remove.closest('.images-area').querySelector('input[type=file]');
+        (picked.get(input) || []).splice(Number(remove.dataset.index), 1);
+        syncPhotos(input);
     });
 
     container.addEventListener('input', event => {

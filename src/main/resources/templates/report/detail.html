@@ -98,7 +98,7 @@
                     <span class="muted" th:text="${photo.originalFileName}">photo.jpg</span>
                 </a>
             </th:block>
-            <p class="muted" th:unless="${#lists.size(photos.?[violationId == violation.id]) > 0}">No photographs attached.</p>
+            <p class="muted" th:unless="${#lists.contains(photos.![violationId], violation.id)}">No photographs attached.</p>
         </div>
     </section>
 
