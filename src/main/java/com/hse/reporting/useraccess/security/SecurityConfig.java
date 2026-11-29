@@ -50,6 +50,8 @@ public class SecurityConfig {
                         // Manager No, Admin Yes for create/assign/close; AC-33).
                         // The handlers re-check the actor as well (ASR-01).
                         .requestMatchers("/projects/**").hasRole(Role.ADMIN.name())
+                        // FR-46: audit history is Admin/HSE Engineer only; re-checked in the use case.
+                        .requestMatchers("/audit", "/audit/**").hasRole(Role.ADMIN.name())
                         // Report creation is Inspector-only; the use case repeats the check (ASR-01).
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/reports/new").hasRole(Role.INSPECTOR.name())
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/reports").hasRole(Role.INSPECTOR.name())
@@ -60,6 +62,13 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/reports/*/approve", "/reports/*/reject").hasRole(Role.MANAGER.name())
                         // Corrective action and closure (FR-18/FR-20): Admin-only; re-checked in ReportClosureUseCase.
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/reports/*/close", "/reports/*/corrective-action", "/reports/*/corrective-action/delete").hasRole(Role.ADMIN.name())
+                        // Deleted tab and deletion (FR-23…FR-26): Admin-only; re-checked in the use cases.
+                        // Declared before the general report-viewing rules and the Inspector fallback.
+                        .requestMatchers(org.springframework.http.HttpMethod.GET, "/reports/deleted", "/reports/deleted/*", "/reports/deleted/*/photos/*").hasRole(Role.ADMIN.name())
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/reports/*/delete").hasRole(Role.ADMIN.name())
+                        // FR-27/FR-28: restore is Admin-only. Must precede the general
+                        // /reports rules below or it falls through to the Inspector fallback.
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/reports/deleted/*/restore").hasRole(Role.ADMIN.name())
                         // Report viewing is available to Inspector, Manager and Admin (FR-14/15/16).
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/reports", "/reports/*", "/reports/*/photos/*").hasAnyRole(Role.INSPECTOR.name(), Role.MANAGER.name(), Role.ADMIN.name())
                         // Fallback for any other /reports/** paths (Inspector-only: edit form,

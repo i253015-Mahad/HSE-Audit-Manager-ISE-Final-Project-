@@ -3,12 +3,12 @@
 **Project:** HSE Safety Reporting System  
 **Repository:** `ise_Final_Project`  
 **Branch:** `eman`  
-**Plan version:** v07
-**Date:** 27 November 2026  
+**Plan version:** v12
+**Date:** 29 November 2026  
 
 ## Purpose
 
-This log records the verification evidence for the merged Slice 3 report-creation flow after aligning it with the shared application theme and implementing the hand-drawn SOR layout, observer/manager auto-fill and configured observation hazard/risk lists.
+This log records the verification evidence for the merged Slice 3 report-creation flow after aligning it with the shared application theme and implementing the hand-drawn SOR layout, observer/manager auto-fill and configured observation hazard/risk lists. Later sections record the v11/v12 Slice 7 work: report restoration, the Admin-only audit-history view, the report-detail photograph fix and the right-aligned action buttons.
 
 ## Workflow evidence
 
@@ -90,6 +90,47 @@ Checks performed in the in-app browser against a fresh `hse_sor_check` database:
 - Removed the duplicate plain-text role links from the shared topbar. The green role badge is now the single role label and is clickable: `INSPECTOR`, `MANAGER` and `ADMIN` each return to the role dashboard.
 - Browser checks against `hse_sor_view` confirmed the reveal/hide cycle, one `INSPECTOR` badge in the Inspector header with no plain dashboard link, badge navigation back from `/reports/new`, and matching single-badge headers for Admin and Manager. No console errors were observed.
 
+### 9. v11/v12 — Slice 7 restoration and audit history (Eman)
+
+- Added Admin-only restoration for a deleted report while its project remains open, with `REPORT_RESTORED` recorded alongside `REPORT_DELETED` (FR-25…FR-29, FR-46).
+- Added `AuditEntryItem`, `AuditHistoryUseCase`, `GET /audit`, `templates/audit/history.html`, an Admin-only topbar link and an Admin-only `SecurityConfig` rule. The use case re-checks `Role.ADMIN` so the URL rule is not the only guard.
+- The view shows actor, action, derived `RPT-%04d` reference and timestamp, newest first. Actions without a stored `report_id` display `—`.
+- Manager reassignment audit recording was observed as still absent; it was left as a separate requirement, not invented in the view.
+
+Automated verification:
+
+```powershell
+mvn -o -B test
+```
+
+Result after the audit-history view:
+
+```text
+Tests run: 129, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```
+
+`AuditHistoryIntegrationTest` covers Admin seeing `REPORT_CLOSED` / `REPORT_DELETED` / `REPORT_RESTORED` with actor and reference, Manager and Inspector receiving HTTP 403, and the Audit nav link appearing only for Admin.
+
+Live HTTP checks after rebuilding/restarting against `hse_reporting_v11`:
+
+- Admin `GET /audit` → HTTP 200, heading and nav link present.
+- Anonymous `GET /audit` → HTTP 302 redirect to login.
+
+### 10. Detail-page fixes (v12)
+
+- `templates/report/detail.html` used `photos.?[violationId == violation.id]`; inside a SpEL selection, `violation` resolved against each `PhotographEvidence` instead of the `th:each` item. Viewing a report with a photograph therefore failed with `EL1008E`.
+- Replaced it with the preprocessed literal form `photos.?[violationId == __${violation.id}__]` and added `detailRendersForEveryRoleWhenReportHasPhotograph`, which renders the detail page for Inspector, Manager and Admin.
+- Live Manager check after restart: `GET /reports/1` → HTTP 200 with the Photographs section present.
+- Wrapped the **Close report…**, **Delete report…** and **Restore report…** triggers in `.actions.right` so they sit at the bottom-right of their cards instead of the left. Live HTML check confirmed the Delete trigger is in the right-aligned wrapper; the Close and Restore triggers use the identical wrapper in the template.
+
+Final verification for this revision:
+
+```text
+Tests run: 130, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```
+
 ## Runtime note
 
-MySQL and Spring Boot are running against the temporary `hse_sor_view` database so the updated pages can be previewed. The browser was left on the styled **Sign in** page.
+MySQL and Spring Boot are running against `hse_reporting_v11` so the updated pages can be previewed at <http://127.0.0.1:8080/login>. Admin sign-in: `admin@hse.test` / `password`. The database is fresh, so reports must be created before delete/restore/audit actions can be seen.

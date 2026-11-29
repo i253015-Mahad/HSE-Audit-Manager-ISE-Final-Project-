@@ -1,10 +1,31 @@
 # Implementation Plan — Current
 
-**Version:** v09 (current; author: Mahad; supersedes the v08 report-detail defect fix)
-**Author:** Mahad
+**Version:** v12 (current; author: Eman; supersedes v11)
+**Author:** Eman
 **Date:** 29 November 2026
-**Status:** Slices 1, 2, 3 and 6 are merged into one runnable application on branch `Mahad`, and Slice 4 (approval/rejection cycle) is delivered. v09 documents the post-v08 presentation work: the report-list live filter, the card-spacing fix and the redesigned Manager reject control. The report form still implements the hand-drawn SOR layout; observer identity and the selected project's Manager are resolved server-side and snapshotted on submission.
-**History:** Supersedes v08 (report detail defect fix, Mahad), preserved as `plan-v08-Mahad.md`. Snapshots present in `docs/plans/` per AGENTS.md §15.3: `plan-v01-Mahad.md`, `plan-v02-Mahad.md`, `plan-v02-Manal.md`, `plan-v03-Mahad.md`, `plan-v04-Eman.md`, `plan-v04-Mahad.md` (content: v05 merged integration), `plan-v05-Mahad.md` (content: v06, Eman), `plan-v06-Mahad.md` (content: v07, Eman), `plan-v08-Mahad.md`, `plan-v09-Mahad.md`. **Open issue:** the middle three files are numbered one lower than the version they contain and the v05–v07 snapshots the v08 revision describes as `plan-v05/06/07-Eman.md` are not on disk under those names; rename (`plan-v04-Mahad.md` → `plan-v05-Eman.md`, `plan-v05-Mahad.md` → `plan-v06-Eman.md`, `plan-v06-Mahad.md` → `plan-v07-Eman.md`) once the author confirms, since the files are tracked in git.
+**Status:** Slices 1, 2, 3, 4 and 6 are merged into one runnable application on branch `Mahad`. v11 added Slice 7's report restoration end-to-end; v12 adds the Admin-only audit-history view (FR-46). The 3-month retention purge remains open. The report form still implements the hand-drawn SOR layout; observer identity and the selected project's Manager are resolved server-side and snapshotted on submission.
+**History:** Supersedes v10 (`plan-v10-Mahad.md` — a snapshot carrying v09 content; the pre-existing off-by-one is deliberately left untouched) and v09 (`plan-v09-Mahad.md`), itself superseding v08 (`plan-v08-Mahad.md`). Snapshots present in `docs/plans/` per AGENTS.md §15.3: `plan-v01-Mahad.md`, `plan-v02-Mahad.md`, `plan-v02-Manal.md`, `plan-v03-Mahad.md`, `plan-v04-Eman.md`, `plan-v04-Mahad.md` (content: v05 merged integration), `plan-v05-Mahad.md` (content: v06, Eman), `plan-v06-Mahad.md` (content: v07, Eman), `plan-v08-Mahad.md`, `plan-v09-Mahad.md`, `plan-v10-Mahad.md`, `plan-v11-Eman.md`, `plan-v12-Eman.md`. **Open issue (unchanged):** the middle three files are numbered one lower than the version they contain and the v05–v07 snapshots the v08 revision describes as `plan-v05/06/07-Eman.md` are not on disk under those names; rename (`plan-v04-Mahad.md` → `plan-v05-Eman.md`, `plan-v05-Mahad.md` → `plan-v06-Eman.md`, `plan-v06-Mahad.md` → `plan-v07-Eman.md`) once the author confirms, since the files are tracked in git.
+
+## Changes from v11 — Slice 7 Admin audit-history view (Eman)
+
+1. **Scope:** on review of the v11 "honest boundaries", only the Admin-only audit-history **view** was requested. The 3-month retention purge, rejection-notification behaviour for deleted reports and the `ProjectReportSummary` stub were explicitly left unchanged.
+2. **Application layer:** new `application/audit/AuditHistoryUseCase` re-checks the ADMIN role before returning `AuditEntryItem` rows (actor email, action type, derived `RPT-%04d` reference, timestamp), newest first via `AuditHistoryRepository.findAllByOrderByCreatedAtDesc()`. Administration and Oversight owns audit history (architecture.md §5.3); the use case keeps the URL rule from being the only guard (ASR-01).
+3. **Presentation:** new `GET /audit` controller and `templates/audit/history.html` (table + empty state), an Admin-only **Audit** link in the shared topbar, and an Admin-only `SecurityConfig` rule for `/audit` and `/audit/**`.
+4. **Tests:** new `com.hse.reporting.reportcycle.AuditHistoryIntegrationTest` — 3 tests: Admin sees `REPORT_CLOSED` / `REPORT_DELETED` / `REPORT_RESTORED` with actor and reference; Manager and Inspector get 403; the nav link appears only for Admin.
+5. **Observed, not changed:** FR-46's Manager-reassignment audit entry is still not recorded outside the report module; the view simply shows whatever the existing `AuditService` records. This is a separate requirement from the view and was not in the approved scope.
+6. **Live-page regression fix:** `templates/report/detail.html` used `photos.?[violationId == violation.id]`; inside a SpEL selection `violation` resolves against each `PhotographEvidence`, so viewing a report with a photo failed with `EL1008E`. The loop variable is now preprocessed into a literal (`__${violation.id}__`). New `detailRendersForEveryRoleWhenReportHasPhotograph` regression test covers Inspector, Manager and Admin.
+7. **Detail-page button alignment:** the **Close report…**, **Delete report…** and **Restore report…** triggers now sit in `.actions.right` wrappers, so they appear at the bottom-right of their cards instead of the left.
+8. **Verification:** `mvn -o -B test` (portable Temurin 17.0.21.1 + Maven 3.9.9, offline) → **130 / 130 passing, BUILD SUCCESS** (126 before this revision). Rebuilt and restarted the live app; Manager `GET /reports/1` (a report with a photo) returns HTTP 200.
+
+## Changes from v10 — Slice 7 report deletion & restoration (Eman)
+
+1. **Scope split:** deletion was already implemented at v09 (`ReportDeletionUseCase.delete`, Deleted tab, `REPORT_DELETED` audit). This revision adds the missing restoration half: FR-27 / BR-10 / EC-21 / AC-25. FR-46's `REPORT_RESTORED` audit entry is included; the Admin-only audit-history *view* remains outside this slice.
+2. **Domain and persistence:** `SafetyReport.markRestoredNow()` toggles only the Deleted-tab flag, retaining the Closed status (FR-25/FR-27). `SafetyReportService.restore()` re-asserts APPROVED + CLOSED. A new `SafetyReportRepository.lockDeletedById()` supplies the pessimistic lock — the existing `lockById` filters `deleted = false` and cannot see the row being restored.
+3. **Application and security:** `ReportDeletionUseCase.restore()` checks ADMIN role, then project state **before** mutation (FR-29/BR-10/EC-22), then restores, flushes and audits. `SecurityConfig` gained an Admin-only `POST /reports/deleted/*/restore` rule placed before the general `/reports/**` fallback — without it an Admin would be denied by the Inspector-only catch-all (ASR-01).
+4. **Presentation:** the Admin-only Deleted detail page (`templates/report/detail.html`) gained a Restore confirm card driven by `canRestore = projectOpen(...)`; `ReportController` gained the POST handler and a `deletedDetailWithError()` path so a refused restore re-renders through the deleted-tab reads rather than the non-deleted detail query. Styling and dialog behaviour mirror the existing Delete control without refactoring it.
+5. **Tests:** new `com.hse.reporting.reportcycle.ReportDeletionRestoreIntegrationTest` — 8 tests covering AC-22, AC-23, AC-24, AC-25, EC-20…EC-23, FR-46 and FR-47 for both deletion and restoration, plus a live-report restore refusal.
+6. **Consistency sweep:** confirmed every role-scoped query and `countDuplicates` exclude deleted rows; dashboards resolve through `ReportViewingUseCase.list()`; the five filters only narrow after scoping; `GET /reports/{id}` on a deleted id is forbidden to all roles; deleted photographs stay on the Admin-only `/reports/deleted/{id}/photos/{photoId}` route. Rejection notifications are plain text with no report link and are retained until purge (BR-14), so they were deliberately left unchanged.
+7. **Verification:** `mvn -o -B test` (portable Temurin 17.0.21.1 + Maven 3.9.9, offline) → **126 / 126 passing, BUILD SUCCESS** (baseline 118 at the start of this revision). No PRD, architecture or ADR change is implied. `ProjectReportSummary` remains the pre-existing `TODO(EMAN)` no-op stub and is out of scope.
 
 ## Changes from v08 — report list live filter, card spacing, reject panel (Slice 4, presentation only)
 
@@ -205,7 +226,7 @@ behavior is stubbed with `TODO(MANAL)`; report-dependent behavior with `TODO(EMA
 | 4 | Manager Approval & Rejection Workflow | Eman | Approve → Open (FR-09), reject with reason → Rejected + notification (FR-11, FR-42), edit/resubmit + versions (FR-43, FR-44). |
 | 5 | Report Visibility & Corrective Actions | — | Role-scoped report queries backing the dashboard lists (FR-14/15/16), corrective action CRUD while Open (FR-20, FR-21, FR-47). |
 | 6 | Project Management & Closure | **Mahad — delivered (merged)** | Create project (FR-30), assign/reassign Manager email + unique names (FR-31, EC-36), close with Open warning (FR-32) / confirm auto-close (FR-33) / decline (FR-34), Pending discard warning (FR-35), post-closure read-only (FR-36). |
-| 7 | Delete, Restore & Audit History | — | Delete → Deleted tab (FR-25), restore while project open (FR-26), audit actor/action/timestamp (FR-46), Admin-only audit view. |
+| 7 | Delete, Restore & Audit History | **Eman — delivered** | Delete → Deleted tab (FR-25), restore while project open (FR-27), and the Admin-only audit-history view (FR-46) are implemented. Manager-reassignment audit recording remains a separate open item. |
 | 8 | Retention Purge | — | 3-month purge of ALL project data (FR-39, NFR-03). |
 
 ## 4. Slice Priorities and Order
@@ -216,7 +237,7 @@ behavior is stubbed with `TODO(MANAL)`; report-dependent behavior with `TODO(EMA
 4. **Slice 4** — Approval/rejection loop (Eman).
 5. **Slice 5** — Visibility queries + corrective actions (feeds dashboard lists). **Implemented**: Admin corrective action (record/edit/delete while Open), close with audit entry (`REPORT_CLOSED`), Manager/Admin-only corrective-action view; status changes show on all role lists/details.
 6. **Slice 6** — Project management + closure (Mahad; in progress).
-7. **Slice 7** — Delete/restore/audit.
+7. **Slice 7** — Delete/restore/audit (Eman; delete + restore + audit recording delivered, audit-history view still open).
 8. **Slice 8** — Retention purge.
 
 ## 5. Dependencies
@@ -287,13 +308,17 @@ with the name in the message).
 | 4 — Approval & Rejection | **Delivered (Eman)** — full approval/rejection cycle: submit→PENDING_APPROVAL; approve→APPROVED+Open stays on Manager+Admin lists (AC-15); reject→REJECTED+reason+notification to owning Inspector only (FR-11/FR-42); Inspector edit+resubmit→same row back to PENDING+version N+1 (FR-43/44); version history visible Manager/Admin only (FR-44); 5 filters (status/project/open-closed/severity/incident type) for all three roles; EC-28 enforced (Manager/Admin keep EC-29 read-only). **View defect fixed (Mahad, 28 Nov 2026):** `report/detail.html` used the non-existent `#lists.isNotEmpty`, so `GET /reports/{id}` 500'd into the generic error page for every role — now `!#lists.isEmpty`. Three broken test expectations corrected (FR-04 fixture, notification-vs-reason scope, 403 on Inspector approve). **113 / 113 integration tests pass** (v08). **v09 (Mahad, 29 Nov 2026):** list live filter, card inset fix and Manager reject-panel redesign are in the working tree; their verification run is pending. |
 | 5 — Visibility & Corrective Actions | Not started |
 | 6 — Project Management & Closure | **Delivered (Mahad) and merged** — now compilable/runnable on Slice 1's skeleton; report side-effects still via the `ProjectReportSummary` port stub until Eman's module |
-| 7 — Delete, Restore & Audit | Not started |
-| 8 — Retention Purge | **Delivered (Manal)** — 3-month purge of ALL project data (FR-39, NFR-03); purge service with child-before-parent DELETE order; idempotent execution; Admin-only access; test-verified against H2 and MySQL.
+| 7 — Delete, Restore & Audit | **Delivered (Eman)** — Deleted tab, Admin-only restore while the project is open, closure restrictions, retained evidence, both report audit entries and the Admin-only audit-history view; 12 new integration tests across v11/v12, 130/130 passing (including a report-detail photo regression test). Manager-reassignment audit recording still open. |
+| 8 — Retention Purge | Not started |
 
-**Overall:** Slices 1 (Manal), 2 (Mahad), 3 (Eman) and 6 (Mahad) are now integrated in
-one application on branch `Mahad`. Slice 3's pages use the shared Slice 1 theme. The
-dashboard lists stay empty until the role-scoped query (Slices 3–5) supplies them; this
-integration pass was UI/structure only.
+**Overall:** Slices 1 (Manal), 2 (Mahad), 3 (Eman), 4 (Eman), 6 (Mahad) and Slice 7's
+delete/restore plus Admin audit-history view (Eman) are integrated in one runnable
+application on branch `Mahad`; Slice 3's pages use the shared Slice 1 theme and the
+role-scoped dashboard lists are live. Still open: Manager-reassignment audit recording
+(FR-45/46), the 3-month retention purge (FR-39/NFR-03), and the pre-existing
+`ProjectReportSummary` `TODO(EMAN)` no-op port stub that leaves closure warnings at zero.
+Verified at v12 with `mvn -o -B test` (portable Temurin 17 + Maven 3.9.9, offline):
+**130 / 130 passing, BUILD SUCCESS** (126 before the audit view; 118 before delete/restore).
 
 ### Dashboard model contract (Slice 2)
 

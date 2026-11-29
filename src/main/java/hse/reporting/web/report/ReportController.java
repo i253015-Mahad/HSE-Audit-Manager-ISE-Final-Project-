@@ -4,6 +4,7 @@ import com.hse.reporting.useraccess.access.AuthorizationDeniedException;
 import hse.reporting.application.project.ProjectSelectionQuery;
 import hse.reporting.application.report.ObserverProfileQuery;
 import hse.reporting.application.report.ReportDecisionUseCase;
+import hse.reporting.application.report.ReportDeletionUseCase;
 import hse.reporting.application.report.ReportFilter;
 import hse.reporting.application.report.ReportSubmissionCommand;
 import hse.reporting.application.report.ReportSubmissionResult;
@@ -56,6 +57,7 @@ public class ReportController {
     private final ReportViewingUseCase viewing;
     private final ReportDecisionUseCase decision;
     private final hse.reporting.application.report.ReportClosureUseCase closure;
+    private final ReportDeletionUseCase deletion;
     private final ProjectSelectionQuery projects;
     private final ObserverProfileQuery observers;
     private final ReportFormValidator formValidator;
@@ -65,6 +67,7 @@ public class ReportController {
                             ReportViewingUseCase viewing,
                             ReportDecisionUseCase decision,
                             hse.reporting.application.report.ReportClosureUseCase closure,
+                            ReportDeletionUseCase deletion,
                             ProjectSelectionQuery projects,
                             ObserverProfileQuery observers,
                             ReportFormValidator formValidator,
@@ -73,6 +76,7 @@ public class ReportController {
         this.viewing = viewing;
         this.decision = decision;
         this.closure = closure;
+        this.deletion = deletion;
         this.projects = projects;
         this.observers = observers;
         this.formValidator = formValidator;
@@ -167,6 +171,71 @@ public class ReportController {
     }
 
     // ------------------------------------------------------------------
+    // Deleted tab (FR-23…FR-26) — Admin/HSE Engineer only (FR-28, AC-24)
+    // ------------------------------------------------------------------
+
+    /** FR-26: the Admin-only Deleted tab. */
+    @GetMapping("/deleted")
+    public String deletedList(Model model) {
+        model.addAttribute("reports", viewing.deletedList());
+        return "report/deleted";
+    }
+
+    /** FR-25 / FR-28: read-only detail of one deleted report, Admin-only. */
+    @GetMapping("/deleted/{id}")
+    public String deletedDetail(@PathVariable Long id, Model model) {
+        SafetyReport report = viewing.deletedDetail(id);
+
+        model.addAttribute("report", report);
+        model.addAttribute("reference", ReportViewingUseCase.reference(id));
+        model.addAttribute("projectName", viewing.projectName(report.getProjectId()));
+        model.addAttribute("scope", Scope.ADMIN);
+        model.addAttribute("photos", viewing.deletedPhotosOfReport(id));
+        model.addAttribute("versions", viewing.deletedVersionHistory(id));
+        model.addAttribute("correctiveAction", viewing.deletedCorrectiveAction(id));
+        model.addAttribute("canDecide", false);
+        model.addAttribute("canManageAction", false);
+        model.addAttribute("canEdit", false);
+        model.addAttribute("canDelete", false);
+        // Rendering only — the restore use case re-checks role and project state.
+        model.addAttribute("canRestore", viewing.projectOpen(report.getProjectId()));
+        model.addAttribute("deletedView", true);
+        return "report/detail";
+    }
+
+    /** FR-47: photograph evidence stays with the report in the Deleted tab. */
+    @GetMapping("/deleted/{id}/photos/{photoId}")
+    public ResponseEntity<byte[]> streamDeletedPhoto(@PathVariable Long id, @PathVariable Long photoId) {
+        return photoResponse(viewing.deletedPhoto(id, photoId));
+    }
+
+    /** FR-23 / BR-08: Admin deletes an eligible Closed report while its project is open. */
+    @PostMapping("/{id}/delete")
+    public String delete(@PathVariable Long id, Model model, RedirectAttributes redirectAttributes) {
+        try {
+            deletion.delete(id);
+            redirectAttributes.addFlashAttribute("decisionSuccess",
+                "Report deleted — it has moved to the Deleted tab.");
+            return "redirect:/reports/deleted/" + id;
+        } catch (AuthorizationDeniedException | BusinessRuleException failure) {
+            return detailWithError(id, model, failure.getMessage());
+        }
+    }
+
+    /** FR-27 / BR-10 / EC-21: Admin restores a deleted report while its project is open. */
+    @PostMapping("/deleted/{id}/restore")
+    public String restore(@PathVariable Long id, Model model, RedirectAttributes redirectAttributes) {
+        try {
+            deletion.restore(id);
+            redirectAttributes.addFlashAttribute("decisionSuccess",
+                "Report restored — it is back in the active Closed reports.");
+            return "redirect:/reports/" + id;
+        } catch (AuthorizationDeniedException | BusinessRuleException failure) {
+            return deletedDetailWithError(id, model, failure.getMessage());
+        }
+    }
+
+    // ------------------------------------------------------------------
     // Detail (FR-14/15/16, FR-44) and Manager decisions (FR-10/FR-11)
     // ------------------------------------------------------------------
 
@@ -191,6 +260,11 @@ public class ReportController {
             && viewing.projectOpen(report.getProjectId()));
         model.addAttribute("canEdit",
             scope == Scope.INSPECTOR && report.getSubmissionStatus() == SubmissionStatus.REJECTED);
+        model.addAttribute("canDelete", scope == Scope.ADMIN
+            && report.getSubmissionStatus() == SubmissionStatus.APPROVED
+            && report.getProgressStatus() == hse.reporting.report.ProgressStatus.CLOSED
+            && viewing.projectOpen(report.getProjectId()));
+        model.addAttribute("deletedView", false);
         return "report/detail";
     }
 
@@ -261,6 +335,15 @@ public class ReportController {
         return detail(id, model);
     }
 
+    /**
+     * A failed restore must re-render through the deleted-tab reads: the
+     * normal detail route only sees non-deleted rows (FR-28).
+     */
+    private String deletedDetailWithError(Long id, Model model, String message) {
+        model.addAttribute("decisionError", message);
+        return deletedDetail(id, model);
+    }
+
     // ------------------------------------------------------------------
     // Edit & resubmit of a rejected report (FR-43, AC-37)
     // ------------------------------------------------------------------
@@ -324,7 +407,10 @@ public class ReportController {
     /** Streams the stored bytes; authorised as part of the fetch (report-scoped). */
     @GetMapping("/{id}/photos/{photoId}")
     public ResponseEntity<byte[]> streamPhoto(@PathVariable Long id, @PathVariable Long photoId) {
-        ReportViewingUseCase.PhotoResource photo = viewing.photo(id, photoId);
+        return photoResponse(viewing.photo(id, photoId));
+    }
+
+    private ResponseEntity<byte[]> photoResponse(ReportViewingUseCase.PhotoResource photo) {
         MediaType contentType = MediaType.APPLICATION_OCTET_STREAM;
         try {
             if (photo.contentType() != null && !photo.contentType().isBlank()) {

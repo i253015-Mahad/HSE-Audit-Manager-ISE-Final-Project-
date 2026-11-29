@@ -105,7 +105,10 @@ public class ReportViewingUseCase {
     /** True while the report's project is open (FR-22), for rendering Admin actions only. */
     @Transactional(readOnly = true)
     public boolean projectOpen(Long projectId) {
-        return projectAccess.projectsByIds(List.of(projectId)).stream().allMatch(ProjectSummary::open);
+        return projectAccess.projectsByIds(List.of(projectId)).stream()
+            .findFirst()
+            .map(ProjectSummary::open)
+            .orElse(false);
     }
 
     // -----------------------------------------------------------------
@@ -312,6 +315,84 @@ public class ReportViewingUseCase {
             throw new BusinessRuleException("Only a rejected report can be edited and resubmitted.");
         }
         return report;
+    }
+
+    // -----------------------------------------------------------------
+    // Admin-only Deleted tab (FR-25, FR-26, FR-28, AC-24)
+    // -----------------------------------------------------------------
+
+    /** Deleted reports for the Admin-only Deleted tab. */
+    @Transactional(readOnly = true)
+    public List<ReportListItem> deletedList() {
+        requireAdmin("Only the HSE Engineer/Admin can view deleted reports.");
+        List<SafetyReport> deleted = reports.findByDeletedTrueOrderBySubmittedAtDesc();
+        Map<Long, String> projectNames = projectNameById(deleted);
+        return deleted.stream()
+            .map(report -> new ReportListItem(
+                report.getId(),
+                reference(report.getId()),
+                projectNames.getOrDefault(report.getProjectId(), "—"),
+                report.getObservationDate(),
+                report.getLocation(),
+                "Deleted",
+                "status-deleted",
+                null))
+            .toList();
+    }
+
+    /** One deleted report, readable only by the Admin/HSE Engineer. */
+    @Transactional(readOnly = true)
+    public SafetyReport deletedDetail(Long id) {
+        requireAdmin("Only the HSE Engineer/Admin can view deleted reports.");
+        return reports.findByIdAndDeletedTrue(id)
+            .orElseThrow(() -> new AuthorizationDeniedException(
+                "This report is not in the Deleted tab."));
+    }
+
+    /** Photographs attached to a deleted report — retained with it (FR-47). */
+    @Transactional(readOnly = true)
+    public List<PhotographEvidence> deletedPhotosOfReport(Long reportId) {
+        SafetyReport report = deletedDetail(reportId);
+        return photos.forViolations(violationIdsOf(report));
+    }
+
+    /** One photograph of a deleted report, streamed only to the Admin. */
+    @Transactional(readOnly = true)
+    public PhotoResource deletedPhoto(Long reportId, Long photoId) {
+        SafetyReport report = deletedDetail(reportId);
+        PhotographEvidence evidence = photos.findOwnedBy(photoId, violationIdsOf(report))
+            .orElseThrow(() -> new AuthorizationDeniedException(
+                "This photograph is not available for this report."));
+        return new PhotoResource(evidence.getContentType(), photos.bytesOf(evidence));
+    }
+
+    /** Version history retained with a deleted report (FR-44 / FR-47). */
+    @Transactional(readOnly = true)
+    public List<VersionItem> deletedVersionHistory(Long reportId) {
+        deletedDetail(reportId);
+        return reportService.versionsOf(reportId).stream()
+            .map(version -> new VersionItem(
+                version.getVersionNumber(),
+                version.getSubmittedAt(),
+                version.getObservationDate(),
+                version.getObservationTime(),
+                version.getLocation(),
+                version.getObservationType(),
+                reportService.decodeViolations(version)))
+            .toList();
+    }
+
+    /** Corrective action retained with a deleted report (FR-47). */
+    @Transactional(readOnly = true)
+    public hse.reporting.report.CorrectiveAction deletedCorrectiveAction(Long reportId) {
+        deletedDetail(reportId);
+        return correctiveActions.find(reportId).orElse(null);
+    }
+
+    private void requireAdmin(String message) {
+        if (role() != Role.ADMIN) {
+            throw new AuthorizationDeniedException(message);
+        }
     }
 
     /** Photos attached to the given report's violations (authorised like detail). */

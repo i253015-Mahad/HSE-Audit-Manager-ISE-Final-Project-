@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: headWithSite('Deleted Reports')}"></head>
+<body>
+
+<header th:replace="~{fragments :: topbar}"></header>
+
+<main class="container">
+    <h1>Deleted reports</h1>
+    <p class="subtitle">Admin/HSE Engineer only — restore a deleted report from its detail page while the project is open (FR-25, FR-26, FR-27).</p>
+
+    <p class="report-tabs">
+        <a th:href="@{/reports}">Active reports</a>
+        <span class="active">Deleted</span>
+    </p>
+
+    <div class="alert" th:if="${decisionSuccess}" th:text="${decisionSuccess}">Saved</div>
+
+    <section class="card">
+        <div class="card-header">
+            <h2>Deleted report list</h2>
+            <span class="card-note" th:text="${#lists.size(reports)} + ' report(s)'">0 report(s)</span>
+        </div>
+
+        <div class="table-wrap" th:if="${!reports.isEmpty()}">
+            <table class="data-table">
+                <thead>
+                <tr>
+                    <th scope="col">Ref</th>
+                    <th scope="col">Project</th>
+                    <th scope="col">Incident date</th>
+                    <th scope="col">Location</th>
+                    <th scope="col">Status</th>
+                    <th scope="col"><span class="visually-hidden">Actions</span></th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="report : ${reports}">
+                    <td class="cell-ref" th:text="${report.reference}">RPT-0001</td>
+                    <td th:text="${report.project}">Project name</td>
+                    <td th:text="${report.incidentDate}">25 Nov 2026</td>
+                    <td th:text="${report.location}">Site location</td>
+                    <td>
+                        <span class="badge status-deleted" th:text="${report.status}">Deleted</span>
+                    </td>
+                    <td class="cell-action">
+                        <a th:href="@{/reports/deleted/{id}(id=${report.id})}">View</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="empty-state" th:if="${reports.isEmpty()}">
+            <p>No deleted reports.</p>
+        </div>
+    </section>
+
+    <div class="actions">
+        <a class="button-link" th:href="@{/reports}">Back to active reports</a>
+    </div>
+</main>
+
+</body>
+</html>

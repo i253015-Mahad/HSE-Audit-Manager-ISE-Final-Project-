@@ -7,9 +7,15 @@
 
 <main class="container">
 
-    <!-- Flash messages from approve/reject/resubmit -->
+    <!-- Flash messages from approve/reject/resubmit/delete -->
     <div class="alert" th:if="${decisionSuccess}" th:text="${decisionSuccess}">Saved</div>
     <div class="alert alert-error" th:if="${decisionError}" th:text="${decisionError}">Error</div>
+
+    <!-- Deleted tab state (FR-25/FR-27/FR-29): only an Admin may restore, and only while the project is open. -->
+    <div class="alert alert-deleted" th:if="${deletedView}">
+        This report is in the Deleted tab and hidden from active report lists. While the project is open an
+        Admin/HSE Engineer can restore it; once the project is closed it is read-only and cannot be restored (FR-29).
+    </div>
 
     <!-- Header: reference, status badge, progress (FR-09) -->
     <section class="card">
@@ -92,13 +98,19 @@
         <div class="photo-grid">
             <th:block th:each="photo : ${photos}">
                 <a th:if="${photo.violationId == violation.id}" target="_blank" rel="noopener"
-                   th:href="@{/reports/{id}/photos/{pid}(id=${report.id}, pid=${photo.id})}">
-                    <img th:src="@{/reports/{id}/photos/{pid}(id=${report.id}, pid=${photo.id})}"
+                   th:href="${deletedView}
+                       ? @{/reports/deleted/{id}/photos/{pid}(id=${report.id}, pid=${photo.id})}
+                       : @{/reports/{id}/photos/{pid}(id=${report.id}, pid=${photo.id})}">
+                    <img th:src="${deletedView}
+                         ? @{/reports/deleted/{id}/photos/{pid}(id=${report.id}, pid=${photo.id})}
+                         : @{/reports/{id}/photos/{pid}(id=${report.id}, pid=${photo.id})}"
                          th:alt="${photo.originalFileName}" loading="lazy">
                     <span class="muted" th:text="${photo.originalFileName}">photo.jpg</span>
                 </a>
             </th:block>
-            <p class="muted" th:unless="${#lists.contains(photos.![violationId], violation.id)}">No photographs attached.</p>
+            <!-- Preprocess the loop variable into a literal: inside a SpEL selection
+                 `violation` would resolve against each PhotographEvidence, not the th:each item. -->
+            <p class="muted" th:unless="${#lists.size(photos.?[violationId == __${violation.id}__]) > 0}">No photographs attached.</p>
         </div>
     </section>
 
@@ -207,8 +219,10 @@
 
     <section class="card close-card" th:if="${canManageAction}">
         <div class="card-header"><h2>Close report</h2><span class="card-note">Cannot be reopened</span></div>
-        <p class="close-note">Close this report once the matter is resolved. A Closed report and its corrective action can no longer be changed.</p>
-        <button type="button" class="btn-close-report" id="openCloseDialog">Close report…</button>
+        <p>Close this report once the matter is resolved. A Closed report and its corrective action can no longer be changed.</p>
+        <div class="actions right">
+            <button type="button" class="btn-close-report" id="openCloseDialog">Close report…</button>
+        </div>
         <dialog class="confirm-dialog" id="closeDialog">
             <form method="post" th:action="@{/reports/{id}/close(id=${report.id})}">
                 <div class="confirm-body">
@@ -224,8 +238,57 @@
         <script th:src="@{/js/report-close.js}"></script>
     </section>
 
+    <!-- Delete (FR-23…FR-26): Admin/HSE Engineer only, Closed report, project open.
+         The use case re-checks every condition server-side (ASR-01). -->
+    <section class="card close-card" th:if="${canDelete}">
+        <div class="card-header"><h2>Delete report</h2><span class="card-note">Admin/HSE Engineer only</span></div>
+        <p>Move this Closed report to the Deleted tab. It leaves all active lists but keeps its photographs,
+            version history and corrective action.</p>
+        <div class="actions right">
+            <button type="button" class="btn-close-report" id="openDeleteDialog">Delete report…</button>
+        </div>
+        <dialog class="confirm-dialog" id="deleteDialog">
+            <form method="post" th:action="@{/reports/{id}/delete(id=${report.id})}">
+                <div class="confirm-body">
+                    <h3>Delete this report?</h3>
+                    <p>It will leave the active lists and appear in the Admin-only Deleted tab while the project remains open.</p>
+                </div>
+                <div class="confirm-actions">
+                    <button type="button" data-cancel>Cancel</button>
+                    <button type="submit" class="confirm-yes">Yes, delete report</button>
+                </div>
+            </form>
+        </dialog>
+        <script th:src="@{/js/report-delete.js}"></script>
+    </section>
+
+    <!-- Restore (FR-27/BR-10): Admin/HSE Engineer only, deleted report, project open.
+         The use case re-checks every condition server-side (ASR-01). -->
+    <section class="card restore-card" th:if="${canRestore}">
+        <div class="card-header"><h2>Restore report</h2><span class="card-note">Admin/HSE Engineer only</span></div>
+        <p>Return this deleted report to the active Closed reports while the project is open. Its photographs,
+            version history and corrective action remain attached.</p>
+        <div class="actions right">
+            <button type="button" class="btn-restore-report" id="openRestoreDialog">Restore report…</button>
+        </div>
+        <dialog class="confirm-dialog" id="restoreDialog">
+            <form method="post" th:action="@{/reports/deleted/{id}/restore(id=${report.id})}">
+                <div class="confirm-body">
+                    <h3>Restore this report?</h3>
+                    <p>It will leave the Deleted tab and appear again in the active Closed reports.</p>
+                </div>
+                <div class="confirm-actions">
+                    <button type="button" data-cancel>Cancel</button>
+                    <button type="submit" class="confirm-restore">Yes, restore report</button>
+                </div>
+            </form>
+        </dialog>
+        <script th:src="@{/js/report-restore.js}"></script>
+    </section>
+
     <div class="actions">
-        <a class="button-link" th:href="@{/reports}">Back to report list</a>
+        <a class="button-link" th:href="${deletedView} ? @{/reports/deleted} : @{/reports}"
+           th:text="${deletedView} ? 'Back to Deleted tab' : 'Back to report list'">Back to report list</a>
     </div>
 </main>
 
