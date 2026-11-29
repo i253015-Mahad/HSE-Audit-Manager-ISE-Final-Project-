@@ -131,9 +131,61 @@ public class SafetyReportService {
         report.closeNow();
     }
 
+    /**
+     * FR-23 / FR-24 / BR-08: only an approved Closed report may be deleted.
+     * Pending Approval, Rejected and Open reports are refused before the
+     * application layer checks the project state.
+     */
+    public void delete(SafetyReport report) {
+        requireDeletable(report);
+        report.markDeletedNow();
+    }
+
+    private void requireDeletable(SafetyReport report) {
+        requireLive(report);
+        if (report.getSubmissionStatus() != SubmissionStatus.APPROVED) {
+            throw new BusinessRuleException(
+                "Only a Closed report can be deleted; Pending Approval and Rejected reports cannot be deleted.");
+        }
+        if (report.getProgressStatus() != ProgressStatus.CLOSED) {
+            throw new BusinessRuleException("This report must be Closed before it can be deleted.");
+        }
+    }
+
     private void requireLive(SafetyReport report) {
         if (report.isDeleted()) {
             throw new BusinessRuleException("This report is in the Deleted tab and cannot be changed.");
+        }
+    }
+
+    /**
+     * FR-27 / BR-10: a deleted report returns to the active Closed reports.
+     * Restoration is the inverse of {@link #delete(SafetyReport)} and, like it,
+     * only toggles the Deleted-tab flag — the Closed status is retained.
+     */
+    public void restore(SafetyReport report) {
+        requireRestorable(report);
+        report.markRestoredNow();
+    }
+
+    private void requireRestorable(SafetyReport report) {
+        if (!report.isDeleted()) {
+            throw new BusinessRuleException("This report is not in the Deleted tab and cannot be restored.");
+        }
+        requireClosed(report, "restored");
+    }
+
+    /**
+     * Deletion never changed these states, but assert them on the way back so
+     * the invariant stays owned by the report module (FR-27: restored reports
+     * return to the active Closed reports, never to Pending or Rejected).
+     */
+    private void requireClosed(SafetyReport report, String action) {
+        if (report.getSubmissionStatus() != SubmissionStatus.APPROVED) {
+            throw new BusinessRuleException("Only a Closed report can be " + action + ".");
+        }
+        if (report.getProgressStatus() != ProgressStatus.CLOSED) {
+            throw new BusinessRuleException("This report must be Closed before it can be " + action + ".");
         }
     }
 

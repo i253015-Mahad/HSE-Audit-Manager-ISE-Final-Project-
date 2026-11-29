@@ -17,6 +17,20 @@ public interface SafetyReportRepository extends JpaRepository<SafetyReport, Long
     @Query("select r from SafetyReport r where r.id = :id and r.deleted = false and r.submissionStatus = hse.reporting.report.SubmissionStatus.APPROVED")
     Optional<SafetyReport> lockApprovedById(@Param("id") Long id);
 
+    /** Row-locked read for deletion; state rules are applied by SafetyReportService. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from SafetyReport r where r.id = :id and r.deleted = false")
+    Optional<SafetyReport> lockById(@Param("id") Long id);
+
+    /**
+     * Row-locked read for restoration (FR-27). The inverse of {@link #lockById}:
+     * that query filters {@code deleted = false}, so it cannot see the row a
+     * restore must act on.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from SafetyReport r where r.id = :id and r.deleted = true")
+    Optional<SafetyReport> lockDeletedById(@Param("id") Long id);
+
     /** FR-06: observation date + location + type and identical brief description, excluding deleted reports. */
     @Query("""
         select count(v)
@@ -69,4 +83,15 @@ public interface SafetyReportRepository extends JpaRepository<SafetyReport, Long
 
     @EntityGraph(attributePaths = "violations")
     Optional<SafetyReport> findByIdAndSubmissionStatusAndDeletedFalse(Long id, SubmissionStatus submissionStatus);
+
+    // ------------------------------------------------------------------
+    // Admin-only Deleted tab reads (FR-25, FR-26). These are never used by
+    // role-scoped active lists; ReportViewingUseCase re-checks the Admin role.
+    // ------------------------------------------------------------------
+
+    @EntityGraph(attributePaths = "violations")
+    List<SafetyReport> findByDeletedTrueOrderBySubmittedAtDesc();
+
+    @EntityGraph(attributePaths = "violations")
+    Optional<SafetyReport> findByIdAndDeletedTrue(Long id);
 }
