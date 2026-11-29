@@ -207,7 +207,7 @@
 
     <section class="card close-card" th:if="${canManageAction}">
         <div class="card-header"><h2>Close report</h2><span class="card-note">Cannot be reopened</span></div>
-        <p>Close this report once the matter is resolved. A Closed report and its corrective action can no longer be changed.</p>
+        <p class="close-note">Close this report once the matter is resolved. A Closed report and its corrective action can no longer be changed.</p>
         <button type="button" class="btn-close-report" id="openCloseDialog">Close report…</button>
         <dialog class="confirm-dialog" id="closeDialog">
             <form method="post" th:action="@{/reports/{id}/close(id=${report.id})}">
