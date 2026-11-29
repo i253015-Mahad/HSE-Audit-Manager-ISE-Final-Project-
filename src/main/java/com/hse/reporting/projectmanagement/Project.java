@@ -47,6 +47,9 @@ public class Project {
     @Column(nullable = false, length = 16)
     private State state = State.OPEN;
 
+    /** Length of the post-closure retention window (NFR-03, FR-39). */
+    public static final int RETENTION_MONTHS = 3;
+
     /** Exact closure timestamp; start of the 3-month retention window (NFR-03). */
     private LocalDateTime closedAt;
 
@@ -101,5 +104,15 @@ public class Project {
 
     public void setClosedAt(LocalDateTime closedAt) {
         this.closedAt = closedAt;
+    }
+
+    /** When the retention window ends and all project data is purged; {@code null} while open. */
+    public LocalDateTime getPurgeAt() {
+        return closedAt == null ? null : closedAt.plusMonths(RETENTION_MONTHS);
+    }
+
+    /** True once the three months after the exact closure timestamp have passed (NFR-03). */
+    public boolean isRetentionExpired(LocalDateTime now) {
+        return state == State.CLOSED && closedAt != null && !getPurgeAt().isAfter(now);
     }
 }

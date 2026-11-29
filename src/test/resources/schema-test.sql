@@ -137,6 +137,8 @@ CREATE TABLE IF NOT EXISTS audit_history (
     actor_email VARCHAR(255) NOT NULL,
     action_type VARCHAR(50) NOT NULL,
     report_id   BIGINT,
+    project_id  BIGINT,
+    detail      VARCHAR(700),
     created_at  TIMESTAMP NOT NULL,
     CONSTRAINT pk_audit_history PRIMARY KEY (id)
 );

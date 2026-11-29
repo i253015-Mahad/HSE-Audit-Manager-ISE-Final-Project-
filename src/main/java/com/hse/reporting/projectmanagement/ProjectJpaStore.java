@@ -33,6 +33,11 @@ public class ProjectJpaStore implements ProjectStore {
     }
 
     @Override
+    public void delete(Project project) {
+        repository.delete(project);
+    }
+
+    @Override
     public List<Project> findAll() {
         return repository.findAllByOrderByNameAsc();
     }

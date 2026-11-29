@@ -32,6 +32,10 @@ spring:
 
 # Photographs live outside the database (ADR-06).
 hse:
+  # Three-month retention purge (FR-39 / NFR-03): hourly by default.
+  retention:
+    enabled: true
+    cron: ${HSE_RETENTION_CRON:0 0 * * * *}
   photos:
     directory: ${HSE_PHOTO_DIR:./data/photos}
   # Example lists shown in the SOR dropdowns; the team can replace them with

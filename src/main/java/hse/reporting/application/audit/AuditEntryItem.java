@@ -13,5 +13,6 @@ import java.time.LocalDateTime;
 public record AuditEntryItem(String actorEmail,
                              String actionType,
                              String reportReference,
+                             String detail,
                              LocalDateTime timestamp) {
 }

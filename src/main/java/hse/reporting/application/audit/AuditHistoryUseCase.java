@@ -29,7 +29,7 @@ public class AuditHistoryUseCase {
         this.actorContext = actorContext;
     }
 
-    /** Recorded closure/deletion/restoration actions, newest first. */
+    /** Recorded closure/deletion/restoration and Manager-reassignment actions, newest first. */
     @Transactional(readOnly = true)
     public List<AuditEntryItem> history() {
         Actor actor = actorContext.currentActor();
@@ -41,6 +41,7 @@ public class AuditHistoryUseCase {
                 entry.getActorEmail(),
                 entry.getActionType(),
                 entry.getReportId() == null ? "—" : ReportViewingUseCase.reference(entry.getReportId()),
+                entry.getDetail() == null ? "" : entry.getDetail(),
                 entry.getCreatedAt()))
             .toList();
     }

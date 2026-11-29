@@ -24,6 +24,9 @@ spring:
 
   # Photograph evidence is written outside the repo so tests never dirty ./data/photos.
 hse:
+  # Tests call RetentionPurgeService directly; the scheduler must not purge mid-test.
+  retention:
+    enabled: false
   photos:
     directory: ${java.io.tmpdir}/hse-photo-tests
 

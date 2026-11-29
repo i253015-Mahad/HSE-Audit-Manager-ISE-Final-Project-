@@ -38,8 +38,8 @@
 
   AUTH: /projects/** is Admin-only (PRD §4, AC-33) — enforced twice:
       SecurityConfig URL rule + ProjectController.requireAdmin().
-  TODO(EMAN / Slices 3–4): report counts appear on the close page via the
-      ProjectReportSummary port (FR-32 / FR-35 warnings).
+  Report counts on the close page come from the ProjectReportSummary port
+      (FR-32 / FR-35 warnings), implemented by the report module.
   ============================================================================
 -->
 
@@ -95,6 +95,7 @@
                     <th scope="col">Manager</th>
                     <th scope="col">State</th>
                     <th scope="col">Closed at</th>
+                    <th scope="col">Data purged on</th>
                     <th scope="col"><span class="visually-hidden">Actions</span></th>
                 </tr>
                 </thead>
@@ -108,6 +109,8 @@
                               th:text="${p.state}">OPEN</span>
                     </td>
                     <td th:text="${p.closedAt != null ? p.closedAt : '—'}">—</td>
+                    <!-- NFR-03: closedAt + 3 months; all project data is then removed (FR-39) -->
+                    <td th:text="${p.purgeAt != null ? #temporals.format(p.purgeAt, 'dd MMM yyyy, HH:mm') : '—'}">—</td>
                     <td class="cell-action">
                         <!-- Actions are Admin-only server-side (requireAdmin) -->
                         <a href="#" th:href="@{/projects/{id}/manager(id=${p.id})}"

@@ -15,6 +15,9 @@ public interface ProjectStore {
 
     Project save(Project project);
 
+    /** Removes the project record itself (retention purge, FR-39). */
+    void delete(Project project);
+
     java.util.List<Project> findAll();
 
     /** Filtered listing for the Admin project list (text over name/manager + optional state). */

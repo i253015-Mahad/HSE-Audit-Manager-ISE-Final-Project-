@@ -27,6 +27,14 @@ public class AuditEntry {
     @Column(name = "report_id")
     private Long reportId;
 
+    /** Set for project-level actions (Manager reassignment); null for report actions. */
+    @Column(name = "project_id")
+    private Long projectId;
+
+    /** Human-readable context, e.g. which project and which Managers (optional). */
+    @Column(name = "detail", length = 700)
+    private String detail;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -39,6 +47,13 @@ public class AuditEntry {
         this.reportId = reportId;
     }
 
+    AuditEntry(String actorEmail, String actionType, Long projectId, String detail) {
+        this.actorEmail = actorEmail;
+        this.actionType = actionType;
+        this.projectId = projectId;
+        this.detail = detail;
+    }
+
     public String getActorEmail() {
         return actorEmail;
     }
@@ -49,6 +64,14 @@ public class AuditEntry {
 
     public Long getReportId() {
         return reportId;
+    }
+
+    public Long getProjectId() {
+        return projectId;
+    }
+
+    public String getDetail() {
+        return detail;
     }
 
     public LocalDateTime getCreatedAt() {

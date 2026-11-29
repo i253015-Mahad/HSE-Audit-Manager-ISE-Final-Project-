@@ -51,6 +51,11 @@ class ProjectServiceTest {
         }
 
         @Override
+        public void delete(Project project) {
+            rows.remove(project.getId());
+        }
+
+        @Override
         public List<Project> findAll() {
             return new ArrayList<>(rows.values());
         }
@@ -98,15 +103,28 @@ class ProjectServiceTest {
         }
     }
 
+    /** Recording audit port fake — captures Manager reassignments (FR-45 / FR-46). */
+    private static class RecordingAuditTrail implements ProjectAuditTrail {
+        final List<String> entries = new ArrayList<>();
+
+        @Override
+        public void managerReassigned(Long projectId, String projectName, String previousManager,
+                                      String newManager) {
+            entries.add(projectId + "|" + projectName + "|" + previousManager + "|" + newManager);
+        }
+    }
+
     private InMemoryProjectStore store;
     private RecordingReportSummary reports;
+    private RecordingAuditTrail audit;
     private ProjectService service;
 
     @BeforeEach
     void setUp() {
         store = new InMemoryProjectStore();
         reports = new RecordingReportSummary();
-        service = new ProjectService(store, reports, email -> true);
+        audit = new RecordingAuditTrail();
+        service = new ProjectService(store, reports, email -> true, audit);
     }
 
     // ------------------------------------------------------------ FR-30 / EC-36
@@ -210,7 +228,7 @@ class ProjectServiceTest {
     @DisplayName("BR-19: assignment refused when the email is not a Manager account")
     void nonManagerEmailRefusedOnAssign() {
         Project p = service.create("Warehouse");
-        ProjectService strict = new ProjectService(store, reports, email -> false);
+        ProjectService strict = new ProjectService(store, reports, email -> false, audit);
 
         ProjectValidationException e = assertThrows(ProjectValidationException.class,
                 () -> strict.assignManager(p.getId(), "someone@example.com"));
@@ -225,7 +243,7 @@ class ProjectServiceTest {
     void nonManagerEmailRefusedOnReassign() {
         Project p = service.create("Warehouse");
         service.assignManager(p.getId(), "old@example.com");
-        ProjectService strict = new ProjectService(store, reports, email -> false);
+        ProjectService strict = new ProjectService(store, reports, email -> false, audit);
 
         assertThrows(ProjectValidationException.class,
                 () -> strict.reassignManager(p.getId(), "inspector@example.com"));
@@ -238,7 +256,7 @@ class ProjectServiceTest {
     void blankEmailRefusedBeforeDirectoryLookup() {
         Project p = service.create("Warehouse");
         ProjectService strict = new ProjectService(store, reports,
-                email -> { throw new AssertionError("directory must not be consulted for blank input"); });
+                email -> { throw new AssertionError("directory must not be consulted for blank input"); }, audit);
 
         assertThrows(ProjectValidationException.class,
                 () -> strict.assignManager(p.getId(), "   "));
@@ -383,5 +401,42 @@ class ProjectServiceTest {
         assertTrue(service.findMatching("warehouse", "CLOSED").isEmpty(),
                 "q and state must BOTH match");
         assertTrue(service.findMatching(null, "CLOSED").stream().noneMatch(Project::isOpen));
+    }
+
+    @Test
+    @DisplayName("FR-45/FR-46: a Manager reassignment is audited with project and both Managers")
+    void reassignmentIsAudited() {
+        Project p = service.create("Warehouse");
+        service.assignManager(p.getId(), "old@example.com");
+        assertTrue(audit.entries.isEmpty(), "first assignment is not a reassignment");
+
+        service.reassignManager(p.getId(), "new@example.com");
+
+        assertEquals(List.of(p.getId() + "|Warehouse|old@example.com|new@example.com"), audit.entries);
+    }
+
+    @Test
+    @DisplayName("FR-45: a refused reassignment writes no audit entry")
+    void refusedReassignmentIsNotAudited() {
+        Project p = service.create("Warehouse");
+        service.assignManager(p.getId(), "old@example.com");
+
+        assertThrows(ProjectValidationException.class,
+                () -> service.reassignManager(p.getId(), "OLD@example.com"));
+
+        assertTrue(audit.entries.isEmpty());
+    }
+
+    @Test
+    @DisplayName("NFR-03: retention expires exactly three months after the closure timestamp")
+    void retentionExpiresThreeMonthsAfterClosure() {
+        Project p = service.create("Old Plant");
+        assertFalse(p.isRetentionExpired(java.time.LocalDateTime.now()), "open project never expires");
+        service.closeConfirmed(p.getId());
+        java.time.LocalDateTime closed = p.getClosedAt();
+
+        assertEquals(closed.plusMonths(3), p.getPurgeAt());
+        assertFalse(p.isRetentionExpired(closed.plusMonths(3).minusSeconds(1)));
+        assertTrue(p.isRetentionExpired(closed.plusMonths(3)));
     }
 }
