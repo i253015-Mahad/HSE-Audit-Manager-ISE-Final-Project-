@@ -175,11 +175,13 @@ class ReportViewingIntegrationTest extends ReportCycleTestSupport {
             .andExpect(content().string(containsString(reference(projectBId))))
             .andExpect(content().string(not(containsString(reference(accidentId)))));
 
-        // status = Closed → nothing is closed yet → the filtered empty state
+        // status = Closed → nothing is closed yet → the filtered empty state,
+        // which now offers the Clear filters link (Reset is gone)
         mockMvc.perform(get("/reports").param("status", "CLOSED")
                 .with(user(CYCLE_MANAGER_EMAIL).roles("MANAGER")))
             .andExpect(status().isOk())
-            .andExpect(content().string(containsString("No reports match the current selection.")));
+            .andExpect(content().string(containsString("No reports match your filters.")))
+            .andExpect(content().string(containsString("data-clear-filters")));
 
         // The filters work for the Inspector and the Admin too (same control set).
         mockMvc.perform(get("/reports").param("status", "PENDING_APPROVAL")
@@ -296,6 +298,53 @@ class ReportViewingIntegrationTest extends ReportCycleTestSupport {
         mockMvc.perform(get("/reports/" + reportId).with(user(INSPECTOR_EMAIL).roles("INSPECTOR")))
             .andExpect(status().isOk())
             .andExpect(content().string(not(containsString("<h2>Version history</h2>"))));
+    }
+
+    // ------------------------------------------------------------------
+    // Live filtering (?partial=true serves the results fragment)
+    // ------------------------------------------------------------------
+
+    @Test
+    void theFilterBarIsWiredForLiveFilteringForEveryRoleWithoutAnApplyButton() throws Exception {
+        for (var actor : List.of(
+            user(INSPECTOR_EMAIL).roles("INSPECTOR"),
+            user(CYCLE_MANAGER_EMAIL).roles("MANAGER"),
+            user(ADMIN_EMAIL).roles("ADMIN"))) {
+
+            mockMvc.perform(get("/reports").with(actor))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"filter-form\"")))
+                .andExpect(content().string(containsString("id=\"report-results\"")))
+                .andExpect(content().string(containsString("/js/report-filter.js")))
+                // filtering is automatic — no Apply/Reset controls left to press
+                .andExpect(content().string(not(containsString("Apply filters"))))
+                .andExpect(content().string(not(containsString(">Reset</a>"))));
+        }
+    }
+
+    @Test
+    void partialResponseReturnsOnlyTheFilteredResultsFragment() throws Exception {
+        long projectId = createProject();
+        submitReport(projectId, "PARTIAL report for the fragment check");
+
+        // no filters → the fragment alone, with none of the page chrome
+        mockMvc.perform(get("/reports").param("partial", "true")
+                        .with(user(ADMIN_EMAIL).roles("ADMIN")))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("id=\"report-results\"")))
+            .andExpect(content().string(not(containsString("<h1>Reports</h1>"))))
+            .andExpect(content().string(not(containsString("id=\"filter-form\""))))
+            .andExpect(content().string(not(containsString("class=\"topbar\""))));
+
+        // a filter narrows the fragment exactly like the full page, and the
+        // empty state offers the way back now that Reset is gone
+        mockMvc.perform(get("/reports")
+                        .param("status", "CLOSED")
+                        .param("partial", "true")
+                        .with(user(ADMIN_EMAIL).roles("ADMIN")))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("No reports match your filters")))
+            .andExpect(content().string(containsString("data-clear-filters")));
     }
 
     // ------------------------------------------------------------------

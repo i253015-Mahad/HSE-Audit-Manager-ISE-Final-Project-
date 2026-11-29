@@ -48,30 +48,6 @@
         </div>
     </section>
 
-    <!-- Manager decision panel (FR-10 approve / FR-11 reject) — rendering only;
-         the POST handlers re-check role, assignment and state (ASR-01). -->
-    <section class="card" th:if="${canDecide}">
-        <div class="card-header">
-            <h2>Manager decision</h2>
-            <span class="card-note">Approve to Open, or reject with a reason</span>
-        </div>
-        <div class="actions">
-            <form class="inline" th:action="@{/reports/{id}/approve(id=${report.id})}" method="post">
-                <button class="primary" type="submit">Approve — move to Open</button>
-            </form>
-        </div>
-        <form class="reject-panel" th:action="@{/reports/{id}/reject(id=${report.id})}" method="post">
-            <label class="detail-field" for="rejectReason"><strong>Rejection reason (required)</strong>
-                <span class="muted"> — the owning Inspector is notified in-system (FR-42)</span>
-                <textarea id="rejectReason" name="rejectReason" required
-                          placeholder="Explain what must be corrected before this report can be accepted."></textarea>
-            </label>
-            <div class="actions right">
-                <button type="submit">Reject report</button>
-            </div>
-        </form>
-    </section>
-
     <!-- Observer details (FR-07) -->
     <section class="card">
         <div class="card-header"><h2>Observer details</h2></div>
@@ -167,6 +143,69 @@
                 </tbody>
             </table>
         </div>
+    </section>
+
+    <!-- Manager decision panel (FR-10 approve / FR-11 reject) — rendering only;
+         the POST handlers re-check role, assignment and state (ASR-01).
+         Deliberately last, after the whole report, so the Manager reads the
+         observation and its version history before deciding. -->
+    <section class="card" th:if="${canDecide}">
+        <div class="card-header">
+            <h2>Manager decision</h2>
+            <span class="card-note">Approve to Open, or reject with a reason</span>
+        </div>
+        <div class="actions">
+            <form class="inline" th:action="@{/reports/{id}/approve(id=${report.id})}" method="post">
+                <button class="primary" type="submit">Approve — move to Open</button>
+            </form>
+        </div>
+
+        <!-- The reason box stays collapsed until Reject is pressed. <details>
+             needs no JavaScript; th:open re-opens it when the server refused
+             the submitted reason, so the Manager can correct it in place. -->
+        <details class="reject-panel" th:open="${decisionError != null}">
+            <summary>Reject this report…</summary>
+            <form th:action="@{/reports/{id}/reject(id=${report.id})}" method="post">
+                <label class="reject-label" for="rejectReason">Rejection reason (required)</label>
+                <p class="reject-hint">The owning Inspector is notified in-system (FR-42).</p>
+                <textarea id="rejectReason" name="rejectReason" required
+                          placeholder="Explain what must be corrected before this report can be accepted."></textarea>
+                <div class="reject-actions">
+                    <button class="btn-reject-confirm" type="submit">Confirm rejection</button>
+                </div>
+            </form>
+        </details>
+    </section>
+
+    <!-- Corrective action (FR-20/FR-21): Manager and Admin only; Admin edits while Open -->
+    <section class="card" th:if="${scope.name() != 'INSPECTOR' and report.submissionStatus.name() == 'APPROVED'}">
+        <div class="card-header">
+            <h2>Corrective action</h2>
+            <span class="card-note" th:text="${report.progressStatus.name() == 'CLOSED' ? 'Read-only — report Closed' : 'Editable while Open'}">note</span>
+        </div>
+        <p class="detail-field" th:if="${correctiveAction != null}">
+            <span th:text="${correctiveAction.description}" style="white-space: pre-wrap">text</span><br>
+            <span class="muted" th:text="'Recorded by ' + ${correctiveAction.recordedBy} + ' · ' + ${correctiveAction.updatedAt}">meta</span>
+        </p>
+        <p class="muted" th:if="${correctiveAction == null}">No corrective action recorded.</p>
+        <form th:if="${canManageAction}" th:action="@{/reports/{id}/corrective-action(id=${report.id})}" method="post">
+            <label for="description">Corrective action</label>
+            <textarea id="description" name="description" required maxlength="4000"
+                      th:text="${correctiveAction != null ? correctiveAction.description : ''}"></textarea>
+            <div class="actions"><button class="primary" type="submit">Save corrective action</button></div>
+        </form>
+        <form th:if="${canManageAction and correctiveAction != null}" class="inline"
+              th:action="@{/reports/{id}/corrective-action/delete(id=${report.id})}" method="post">
+            <button type="submit">Delete corrective action</button>
+        </form>
+    </section>
+
+    <section class="card" th:if="${canManageAction}">
+        <div class="card-header"><h2>Close report</h2><span class="card-note">Cannot be reopened</span></div>
+        <form th:action="@{/reports/{id}/close(id=${report.id})}" method="post"
+              onsubmit="return confirm('Close this report? A Closed report cannot be edited or reopened.');">
+            <button class="primary" type="submit">Close report</button>
+        </form>
     </section>
 
     <div class="actions">

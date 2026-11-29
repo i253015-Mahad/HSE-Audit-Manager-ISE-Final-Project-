@@ -199,6 +199,11 @@ public class SafetyReport {
         progressStatus = ProgressStatus.OPEN;
     }
 
+    /** FR-18: Open -> Closed. */
+    void closeNow() {
+        progressStatus = ProgressStatus.CLOSED;
+    }
+
     /** FR-11: Pending Approval -> Rejected, reason stored with the report. */
     void rejectNow(String reason) {
         submissionStatus = SubmissionStatus.REJECTED;

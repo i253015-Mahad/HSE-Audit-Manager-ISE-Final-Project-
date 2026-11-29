@@ -1,10 +1,18 @@
 # Implementation Plan — Current
 
-**Version:** v08 (current; author: Mahad; supersedes the v07 SOR form layout revision)
+**Version:** v09 (current; author: Mahad; supersedes the v08 report-detail defect fix)
 **Author:** Mahad
-**Date:** 28 November 2026
-**Status:** Slices 1, 2, 3 and 6 are merged into one runnable application on branch `Mahad`, and Slice 4 (approval/rejection cycle) is delivered. The report form implements the hand-drawn SOR layout: SOR Details, Observer Details, Observation Details, repeated observation/violator blocks, Images and Submit. Observer identity and the selected project's Manager are resolved server-side and snapshotted on submission. v08 fixes the Slice 4 rendering defect that made every report **View** page return the generic error page.
-**History:** Supersedes v07 (SOR form layout and data model, Eman Ishaq), preserved as `plan-v07-Eman.md`. Every superseded revision now has a snapshot alongside this file per AGENTS.md §15.3: `plan-v01-Mahad.md`, `plan-v02-Mahad.md`, `plan-v02-Manal.md`, `plan-v03-Mahad.md`, `plan-v04-Eman.md`, `plan-v05-Eman.md`, `plan-v06-Eman.md`, `plan-v07-Eman.md`. v05–v07 had been left only in git history and were backfilled on 28 November 2026.
+**Date:** 29 November 2026
+**Status:** Slices 1, 2, 3 and 6 are merged into one runnable application on branch `Mahad`, and Slice 4 (approval/rejection cycle) is delivered. v09 documents the post-v08 presentation work: the report-list live filter, the card-spacing fix and the redesigned Manager reject control. The report form still implements the hand-drawn SOR layout; observer identity and the selected project's Manager are resolved server-side and snapshotted on submission.
+**History:** Supersedes v08 (report detail defect fix, Mahad), preserved as `plan-v08-Mahad.md`. Snapshots present in `docs/plans/` per AGENTS.md §15.3: `plan-v01-Mahad.md`, `plan-v02-Mahad.md`, `plan-v02-Manal.md`, `plan-v03-Mahad.md`, `plan-v04-Eman.md`, `plan-v04-Mahad.md` (content: v05 merged integration), `plan-v05-Mahad.md` (content: v06, Eman), `plan-v06-Mahad.md` (content: v07, Eman), `plan-v08-Mahad.md`, `plan-v09-Mahad.md`. **Open issue:** the middle three files are numbered one lower than the version they contain and the v05–v07 snapshots the v08 revision describes as `plan-v05/06/07-Eman.md` are not on disk under those names; rename (`plan-v04-Mahad.md` → `plan-v05-Eman.md`, `plan-v05-Mahad.md` → `plan-v06-Eman.md`, `plan-v06-Mahad.md` → `plan-v07-Eman.md`) once the author confirms, since the files are tracked in git.
+
+## Changes from v08 — report list live filter, card spacing, reject panel (Slice 4, presentation only)
+
+1. **Live filter (FR-14/15/16 views):** `report/list.html` lost its Apply/Reset buttons. `static/js/report-filter.js` re-fetches the same `GET /reports` route with `partial=true` on each change and swaps only the `results` fragment (`#report-results`, which carries the header count). `ReportController.list` gained the `partial` parameter and a `filterActive` flag that switches the empty state to "No reports match your filters. Clear filters". The plain GET form still works without JavaScript, and `ReportViewingUseCase.list()` runs for the partial response, so a filter can only narrow the actor's role-scoped visibility. Two tests were added to `ReportViewingIntegrationTest` (live-filter wiring for every role; partial response returns only the results fragment).
+2. **Card spacing:** `app.css` insets `.detail-field`, `h4`, `.actions` and `.photo-grid` inside flush cards that have a `.card-header`, and gives the last block bottom spacing, so body content no longer touches the border.
+3. **Manager reject control (FR-10/FR-11):** the Manager decision card's `details.reject-panel` was missing from that inset rule and its confirm button was unstyled. It now has its own card inset, a tinted bordered panel when open, a danger-outline **Reject this report…** summary and a red **Confirm rejection** button (`.btn-reject-confirm`, existing `--danger` token). Markup changed only inside the reject form; the POST route, `rejectReason` field, `required` validation and `th:open` re-open-on-error behaviour are unchanged. No Cancel button: `<details>` closes through its summary.
+4. **Verification status:** not run for this revision (no Maven in the authoring sandbox). Last verified: `mvn -o -B test` → 113 / 113 passing at v08. The two new tests and the rejection panel layout still need a run and a browser check by the author before committing. No PRD, architecture or ADR change is implied.
+5. **Housekeeping:** the snapshot naming mismatch described under History is recorded as an open issue; the "Overall" paragraph in section 7 named the wrong branch (`eman`); corrected to `Mahad`.
 
 ## Changes from v07 — report detail page defect fix (Slice 4)
 
@@ -206,7 +214,7 @@ behavior is stubbed with `TODO(MANAL)`; report-dependent behavior with `TODO(EMA
 2. **Slice 2** — Dashboard interface (Mahad; UI delivered).
 3. **Slice 3** — Report creation (Eman, parallel).
 4. **Slice 4** — Approval/rejection loop (Eman).
-5. **Slice 5** — Visibility queries + corrective actions (feeds dashboard lists).
+5. **Slice 5** — Visibility queries + corrective actions (feeds dashboard lists). **Implemented**: Admin corrective action (record/edit/delete while Open), close with audit entry (`REPORT_CLOSED`), Manager/Admin-only corrective-action view; status changes show on all role lists/details.
 6. **Slice 6** — Project management + closure (Mahad; in progress).
 7. **Slice 7** — Delete/restore/audit.
 8. **Slice 8** — Retention purge.
@@ -276,14 +284,14 @@ with the name in the message).
 | 1 — Foundation & Auth | **Delivered (Manal) and merged** — login, three role areas, deny-by-default security, demo seeds (her 32 tests) |
 | 2 — Dashboard Interface | **UI delivered (Mahad) and merged into Slice 1's dashboards** — Reports/Notifications cards render in `dashboard/admin|manager|inspector.html` with empty-state until Slices 3/5 wire the data; Inspector dashboard now links Inspectors to `/reports/new` with a **+ New report** button |
 | 3 — Report Creation & Photos | **Delivered (Eman) and merged** — SOR layout implemented with observer/manager snapshots and configured hazard/risk lists; 78 tests pass; end-to-end submission verified against MySQL and H2 (27 Nov 2026); pages use the shared fragments/CSS |
-| 4 — Approval & Rejection | **Delivered (Eman)** — full approval/rejection cycle: submit→PENDING_APPROVAL; approve→APPROVED+Open stays on Manager+Admin lists (AC-15); reject→REJECTED+reason+notification to owning Inspector only (FR-11/FR-42); Inspector edit+resubmit→same row back to PENDING+version N+1 (FR-43/44); version history visible Manager/Admin only (FR-44); 5 filters (status/project/open-closed/severity/incident type) for all three roles; EC-28 enforced (Manager/Admin keep EC-29 read-only). **View defect fixed (Mahad, 28 Nov 2026):** `report/detail.html` used the non-existent `#lists.isNotEmpty`, so `GET /reports/{id}` 500'd into the generic error page for every role — now `!#lists.isEmpty`. Three broken test expectations corrected (FR-04 fixture, notification-vs-reason scope, 403 on Inspector approve). **113 / 113 integration tests pass.** |
+| 4 — Approval & Rejection | **Delivered (Eman)** — full approval/rejection cycle: submit→PENDING_APPROVAL; approve→APPROVED+Open stays on Manager+Admin lists (AC-15); reject→REJECTED+reason+notification to owning Inspector only (FR-11/FR-42); Inspector edit+resubmit→same row back to PENDING+version N+1 (FR-43/44); version history visible Manager/Admin only (FR-44); 5 filters (status/project/open-closed/severity/incident type) for all three roles; EC-28 enforced (Manager/Admin keep EC-29 read-only). **View defect fixed (Mahad, 28 Nov 2026):** `report/detail.html` used the non-existent `#lists.isNotEmpty`, so `GET /reports/{id}` 500'd into the generic error page for every role — now `!#lists.isEmpty`. Three broken test expectations corrected (FR-04 fixture, notification-vs-reason scope, 403 on Inspector approve). **113 / 113 integration tests pass** (v08). **v09 (Mahad, 29 Nov 2026):** list live filter, card inset fix and Manager reject-panel redesign are in the working tree; their verification run is pending. |
 | 5 — Visibility & Corrective Actions | Not started |
 | 6 — Project Management & Closure | **Delivered (Mahad) and merged** — now compilable/runnable on Slice 1's skeleton; report side-effects still via the `ProjectReportSummary` port stub until Eman's module |
 | 7 — Delete, Restore & Audit | Not started |
 | 8 — Retention Purge | Not started |
 
 **Overall:** Slices 1 (Manal), 2 (Mahad), 3 (Eman) and 6 (Mahad) are now integrated in
-one application on branch `eman`. Slice 3's pages use the shared Slice 1 theme. The
+one application on branch `Mahad`. Slice 3's pages use the shared Slice 1 theme. The
 dashboard lists stay empty until the role-scoped query (Slices 3–5) supplies them; this
 integration pass was UI/structure only.
 

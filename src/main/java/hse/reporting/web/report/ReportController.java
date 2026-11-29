@@ -55,6 +55,7 @@ public class ReportController {
     private final ReportSubmissionUseCase submission;
     private final ReportViewingUseCase viewing;
     private final ReportDecisionUseCase decision;
+    private final hse.reporting.application.report.ReportClosureUseCase closure;
     private final ProjectSelectionQuery projects;
     private final ObserverProfileQuery observers;
     private final ReportFormValidator formValidator;
@@ -63,6 +64,7 @@ public class ReportController {
     public ReportController(ReportSubmissionUseCase submission,
                             ReportViewingUseCase viewing,
                             ReportDecisionUseCase decision,
+                            hse.reporting.application.report.ReportClosureUseCase closure,
                             ProjectSelectionQuery projects,
                             ObserverProfileQuery observers,
                             ReportFormValidator formValidator,
@@ -70,6 +72,7 @@ public class ReportController {
         this.submission = submission;
         this.viewing = viewing;
         this.decision = decision;
+        this.closure = closure;
         this.projects = projects;
         this.observers = observers;
         this.formValidator = formValidator;
@@ -127,12 +130,18 @@ public class ReportController {
      * project, Open/Closed, severity of incident, incident type) are applied
      * server-side INSIDE the use case, after the role-scoped query — they can
      * only narrow, never widen, what the actor may see.
+     *
+     * <p>{@code partial=true} renders only the {@code results} fragment
+     * (table + empty state) for the live filter in {@code report-filter.js} —
+     * a presentation-only variant of the same route, same query and same
+     * access rule.
      */
     @GetMapping
     public String list(@RequestParam(required = false) String status,
                        @RequestParam(required = false) Long projectId,
                        @RequestParam(required = false) String incidentType,
                        @RequestParam(required = false) String severity,
+                       @RequestParam(value = "partial", defaultValue = "false") boolean partial,
                        Model model) {
         model.addAttribute("reports", viewing.list(new ReportFilter(status, projectId, incidentType, severity)));
         model.addAttribute("statusOptions", viewing.statusOptions());
@@ -145,7 +154,16 @@ public class ReportController {
         model.addAttribute("selectedProjectId", projectId);
         model.addAttribute("selectedIncidentType", incidentType);
         model.addAttribute("selectedSeverity", severity);
-        return "report/list";
+        model.addAttribute("filterActive", filterActive(status, projectId, incidentType, severity));
+        return partial ? "report/list :: results" : "report/list";
+    }
+
+    /** True when any filter narrows the list; {@code status=ALL} means "no filter". */
+    private static boolean filterActive(String status, Long projectId, String incidentType, String severity) {
+        return (status != null && !status.isBlank() && !"ALL".equals(status))
+            || projectId != null
+            || (incidentType != null && !incidentType.isBlank())
+            || (severity != null && !severity.isBlank());
     }
 
     // ------------------------------------------------------------------
@@ -167,6 +185,10 @@ public class ReportController {
         // Rendering decisions only — the POST handlers re-check everything (ASR-01).
         model.addAttribute("canDecide",
             scope == Scope.MANAGER && report.getSubmissionStatus() == SubmissionStatus.PENDING_APPROVAL);
+        model.addAttribute("correctiveAction", viewing.correctiveAction(id));
+        model.addAttribute("canManageAction", scope == Scope.ADMIN
+            && report.getProgressStatus() == hse.reporting.report.ProgressStatus.OPEN
+            && viewing.projectOpen(report.getProjectId()));
         model.addAttribute("canEdit",
             scope == Scope.INSPECTOR && report.getSubmissionStatus() == SubmissionStatus.REJECTED);
         return "report/detail";
@@ -195,6 +217,39 @@ public class ReportController {
             decision.reject(id, rejectReason);
             redirectAttributes.addFlashAttribute("decisionSuccess",
                 "Report rejected — your reason was saved and the Inspector has been notified.");
+            return "redirect:/reports/" + id;
+        } catch (AuthorizationDeniedException | BusinessRuleException failure) {
+            return detailWithError(id, model, failure.getMessage());
+        }
+    }
+
+    /** FR-20: record/edit corrective action (Admin, Open report, open project). */
+    @PostMapping("/{id}/corrective-action")
+    public String saveAction(@PathVariable Long id, @RequestParam(required = false) String description,
+                             Model model, RedirectAttributes redirectAttributes) {
+        return closure(id, model, redirectAttributes, "Corrective action saved.",
+            () -> closure.saveCorrectiveAction(id, description));
+    }
+
+    /** FR-20: delete corrective action while Open. */
+    @PostMapping("/{id}/corrective-action/delete")
+    public String deleteAction(@PathVariable Long id, Model model, RedirectAttributes redirectAttributes) {
+        return closure(id, model, redirectAttributes, "Corrective action deleted.",
+            () -> closure.deleteCorrectiveAction(id));
+    }
+
+    /** FR-18 / AC-18: Open → Closed. */
+    @PostMapping("/{id}/close")
+    public String close(@PathVariable Long id, Model model, RedirectAttributes redirectAttributes) {
+        return closure(id, model, redirectAttributes, "Report closed. It can no longer be edited or reopened.",
+            () -> closure.close(id));
+    }
+
+    private String closure(Long id, Model model, RedirectAttributes redirectAttributes, String success,
+                           Runnable operation) {
+        try {
+            operation.run();
+            redirectAttributes.addFlashAttribute("decisionSuccess", success);
             return "redirect:/reports/" + id;
         } catch (AuthorizationDeniedException | BusinessRuleException failure) {
             return detailWithError(id, model, failure.getMessage());

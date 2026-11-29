@@ -120,6 +120,27 @@ This log records the evolution of the HSE Audit Manager product driven by **Maha
 * **Relevant plan.md Version**: `docs/plans/plan.md` (v08), superseding `plan-v07-Eman.md`
 * **Integration Status**: Applied on `Mahad`; left **uncommitted** pending explicit consent (AGENTS.md §15.1).
 
+### 6. Report List Live Filter, Card Spacing & Reject Panel Redesign
+* **Slice ID / Name**: Slice 4 post-delivery UI hardening — report list filtering and Manager rejection control (presentation layer only)
+* **Related Requirement(s)**: FR-10 / FR-11 (Manager approve / reject with required reason), FR-14 / FR-15 / FR-16 (role-scoped report lists), FR-42 (rejection notification, unchanged)
+* **Leading / Responsible Member**: Mahad
+* **Acceptance Criteria**:
+  * AC-17: The report list applies its five filters immediately (no Apply / Reset buttons) by fetching the same `GET /reports` route with `partial=true` and swapping only the `results` fragment; without JavaScript the plain GET form still works. Role-scoped visibility is unchanged because `ReportViewingUseCase.list()` runs for the partial response too.
+  * AC-18: Body content inside flush (`padding: 0`) cards that have a `.card-header` no longer touches the card border.
+  * AC-19: On the report detail page the Manager's Reject control opens a bordered, inset panel (reason label, hint, textarea) and ends in a red **Confirm rejection** button; the POST handler, validation and notification behaviour are unchanged.
+* **HITL / AFK Mode**: HITL (User reported that the rejection box sat against the card boundary and the final confirm button looked unstyled, then asked for the UI fix and the documentation update together).
+* **AI Chat / Task Reference**: Continue after the opencode compaction fallback — read `docs/AGENTS.md`, `plan.md` and this log, find the undocumented work, fix the rejection UI and bring the documents up to date.
+* **Important Iterations & Self-Corrections**:
+  * *Iteration 1 (Documentation gap)*: the live filter (`report-filter.js`, `partial` parameter and `filterActive` in `ReportController`, `#report-results` fragment in `report/list.html`, two tests in `ReportViewingIntegrationTest`), the `app.css` card inset rules and the `details.reject-panel` rules in `site.css` were in the working tree but absent from `plan.md` and this log. They are recorded here and in plan v09.
+  * *Iteration 2 (Root cause of the rejection layout)*: the Manager decision card is flush, and the `app.css` inset rule only covered `.detail-field`, `h4`, `.actions` and `.photo-grid`, so `details.reject-panel` sat on the border. The confirm button had no class, so it rendered with browser defaults. Added a `.card:has(> .card-header) > details.reject-panel` inset, an open-state panel (tinted background, border, padding), a danger-outline summary button and a `.btn-reject-confirm` button using the existing `--danger` token.
+  * *Iteration 2b (Snapshot naming check)*: entry 5 recorded backfilled `plan-v05/06/07-Eman.md`, but `docs/plans/` actually holds `plan-v04/05/06-Mahad.md` with the v05/v06/v07 content. Nothing was renamed (tracked files); the mismatch is logged as an open issue in `plan.md` v09 for the author to confirm.
+  * *Iteration 3 (Scope kept small)*: label text and structure changed only inside the reject form; the form action, field name `rejectReason`, `required` attribute and `th:open="${decisionError != null}"` re-open behaviour are untouched. No existing test references the reject markup (searched `src/test` and `src/main`). A Cancel button was not added: `<details>` closes through its summary and a Cancel would need JavaScript.
+* **Test / Check Result**: **Not run in this session.** The sandbox used for this revision had Java but no Maven or offline dependency cache, so `mvn -o -B test` and a browser check were not possible. Last verified result remains 113 run / 0 failures (v08); the two live-filter tests added since have not been executed by this author. **To do before committing:** run `$env:JAVA_HOME='D:\\Mahad\\Tools\\jdk-21'; & 'D:\\Mahad\\Tools\\maven\\bin\\mvn.cmd' -o -B test` and open a Pending report as a Manager to check the panel.
+* **Human Decision**: Pending — to be recorded after the test run and visual check.
+* **Major Issue / Change**: `templates/report/detail.html` (reject form markup) and `static/css/site.css` (reject panel styles) changed; documentation changed: this log, `plan.md` (v09), `plan-v09-Mahad.md`, `README.md`. No PRD, architecture or ADR change is implied.
+* **Relevant plan.md Version**: `docs/plans/plan.md` (v09), superseding `plan-v08-Mahad.md`
+* **Integration Status**: Applied on `Mahad`; left **uncommitted** pending explicit consent (AGENTS.md §15.1).
+
 ---
 
 ## Technical & Architectural Summary

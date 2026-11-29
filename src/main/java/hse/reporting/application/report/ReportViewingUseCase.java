@@ -45,13 +45,16 @@ public class ReportViewingUseCase {
     private final PhotoEvidenceQuery photos;
     private final NotificationService notifications;
     private final ActorContext actorContext;
+    private final hse.reporting.report.CorrectiveActionService correctiveActions;
 
     public ReportViewingUseCase(SafetyReportRepository reports,
                                 SafetyReportService reportService,
                                 ProjectAccessQueries projectAccess,
                                 PhotoEvidenceQuery photos,
                                 NotificationService notifications,
-                                ActorContext actorContext) {
+                                ActorContext actorContext,
+                                hse.reporting.report.CorrectiveActionService correctiveActions) {
+        this.correctiveActions = correctiveActions;
         this.reports = reports;
         this.reportService = reportService;
         this.projectAccess = projectAccess;
@@ -91,6 +94,18 @@ public class ReportViewingUseCase {
             .map(ProjectSummary::name)
             .findFirst()
             .orElse("—");
+    }
+
+    /** FR-21: corrective action is visible to Manager and Admin only, never Inspectors. */
+    @Transactional(readOnly = true)
+    public hse.reporting.report.CorrectiveAction correctiveAction(Long reportId) {
+        return role() == Role.INSPECTOR ? null : correctiveActions.find(reportId).orElse(null);
+    }
+
+    /** True while the report's project is open (FR-22), for rendering Admin actions only. */
+    @Transactional(readOnly = true)
+    public boolean projectOpen(Long projectId) {
+        return projectAccess.projectsByIds(List.of(projectId)).stream().allMatch(ProjectSummary::open);
     }
 
     // -----------------------------------------------------------------

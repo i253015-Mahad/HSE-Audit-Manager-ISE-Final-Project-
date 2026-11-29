@@ -185,3 +185,25 @@ CREATE TABLE IF NOT EXISTS submission_token (
     PRIMARY KEY (token)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4;
+
+-- BR-17 / FR-20 / FR-47: one corrective action per report, retained across delete/restore.
+CREATE TABLE IF NOT EXISTS corrective_action (
+    report_id   BIGINT        NOT NULL,
+    description VARCHAR(4000) NOT NULL,
+    recorded_by VARCHAR(255)  NOT NULL,
+    updated_at  DATETIME(6)   NOT NULL,
+    PRIMARY KEY (report_id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4;
+
+-- FR-46 / ADR-05: audit history (actor, action type, timestamp).
+CREATE TABLE IF NOT EXISTS audit_history (
+    id          BIGINT       NOT NULL AUTO_INCREMENT,
+    actor_email VARCHAR(255) NOT NULL,
+    action_type VARCHAR(50)  NOT NULL,
+    report_id   BIGINT       NULL,
+    created_at  DATETIME(6)  NOT NULL,
+    PRIMARY KEY (id),
+    KEY idx_audit_report (report_id)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4;

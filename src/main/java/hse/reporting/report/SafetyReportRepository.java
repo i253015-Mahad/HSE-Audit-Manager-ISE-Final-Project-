@@ -12,6 +12,11 @@ import java.util.Optional;
 
 public interface SafetyReportRepository extends JpaRepository<SafetyReport, Long> {
 
+    /** Row-locked read so concurrent closes serialise (AC-20). */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from SafetyReport r where r.id = :id and r.deleted = false and r.submissionStatus = hse.reporting.report.SubmissionStatus.APPROVED")
+    Optional<SafetyReport> lockApprovedById(@Param("id") Long id);
+
     /** FR-06: observation date + location + type and identical brief description, excluding deleted reports. */
     @Query("""
         select count(v)
