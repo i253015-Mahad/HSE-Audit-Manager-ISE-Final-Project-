@@ -7,8 +7,8 @@ projects, with role-based workflows for Inspectors, Managers, and Admin/HSE Engi
 
 - **Inspector:** Create and submit standardized safety reports with photograph-only
   evidence; edit and resubmit rejected reports (with version history).
-- **Manager:** Review pending reports for assigned projects; approve or reject with a
-  reason; manage corrective actions while reports are Open.
+- **Manager:** Review pending reports for assigned projects; approve, or reject with a
+  required reason (collapsible reject panel with an explicit **Confirm rejection** step); manage corrective actions while reports are Open.
 - **Admin / HSE Engineer:** Cross-project oversight; close/delete/restore reports;
   reassign Managers; view audit history; manage project lifecycle and retention purge.
 
@@ -91,13 +91,23 @@ SOR Name / Badge No / Title / Company fields.
 5. Log out and sign in as `manal12cf@gmail.com` / `hse-demo-123` to check the Admin
    dashboard and `/projects` pages still render with the same theme.
 
-### 5. Tests
+### 5. Report list and rejection
+
+- **Report list (`/reports`):** the Status / Project / Incident type / Severity filters apply
+  immediately as you change them (no Apply button). Without JavaScript, press Enter in a filter to
+  submit the same GET form.
+- **Rejecting a report:** sign in as `manager@hse.test` / `password`, open a Pending Approval report
+  and press **Reject this report…**, enter the reason, then press **Confirm rejection**.
+
+### 6. Tests
 
 ```powershell
 mvn test          # uses an in-memory H2 database (test profile), no MySQL needed
 ```
 
-The merged suite currently has **113 tests, 7 failures** (assertion-level mismatches from deliberate behavior changes; all code verified on disk; `mvn test` runs against H2 profile).
+The merged suite had **113 tests, all passing** at plan v08 (28 Nov 2026). Two live-filter tests
+were added afterwards in `ReportViewingIntegrationTest`; re-run `mvn test` to confirm the
+current count and result. `mvn test` runs against the H2 `test` profile.
 
 ## Documentation
 
@@ -107,7 +117,7 @@ The merged suite currently has **113 tests, 7 failures** (assertion-level mismat
 | [`docs/architecture.md`](docs/architecture.md) | Working architecture baseline: layers, modules, data ownership, technology stack. |
 | [`docs/AGENTS.md`](docs/AGENTS.md) | Operating instructions for AI coding agents working in this repository. |
 | [`docs/HSE-Architecture-ADRs/`](docs/HSE-Architecture-ADRs/) | Architecture Decision Records (ADR-01…ADR-06, ADR-08). |
-| [`docs/plans/`](docs/plans/) | Living implementation plan (`plan.md`) with preserved per-author version history (`plan-v01-Mahad.md` … `plan-v03-Mahad.md`, `plan-v02-Manal.md`, `plan-v04-Eman.md`). |
+| [`docs/plans/`](docs/plans/) | Living implementation plan (`plan.md`) with preserved per-author version history (`plan-v01-Mahad.md` … `plan-v09-Mahad.md`, `plan-v02-Manal.md`, `plan-v04-Eman.md`; see the History note in `plan.md` about the v04–v06 Mahad-numbered files). |
 
 ## Working with AI Agents
 

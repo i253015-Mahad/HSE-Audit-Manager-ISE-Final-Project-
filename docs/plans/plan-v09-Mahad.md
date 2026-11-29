@@ -1,0 +1,322 @@
+# Implementation Plan — Current
+
+**Version:** v09 (current; author: Mahad; supersedes the v08 report-detail defect fix)
+**Author:** Mahad
+**Date:** 29 November 2026
+**Status:** Slices 1, 2, 3 and 6 are merged into one runnable application on branch `Mahad`, and Slice 4 (approval/rejection cycle) is delivered. v09 documents the post-v08 presentation work: the report-list live filter, the card-spacing fix and the redesigned Manager reject control. The report form still implements the hand-drawn SOR layout; observer identity and the selected project's Manager are resolved server-side and snapshotted on submission.
+**History:** Supersedes v08 (report detail defect fix, Mahad), preserved as `plan-v08-Mahad.md`. Snapshots present in `docs/plans/` per AGENTS.md §15.3: `plan-v01-Mahad.md`, `plan-v02-Mahad.md`, `plan-v02-Manal.md`, `plan-v03-Mahad.md`, `plan-v04-Eman.md`, `plan-v04-Mahad.md` (content: v05 merged integration), `plan-v05-Mahad.md` (content: v06, Eman), `plan-v06-Mahad.md` (content: v07, Eman), `plan-v08-Mahad.md`, `plan-v09-Mahad.md`. **Open issue:** the middle three files are numbered one lower than the version they contain and the v05–v07 snapshots the v08 revision describes as `plan-v05/06/07-Eman.md` are not on disk under those names; rename (`plan-v04-Mahad.md` → `plan-v05-Eman.md`, `plan-v05-Mahad.md` → `plan-v06-Eman.md`, `plan-v06-Mahad.md` → `plan-v07-Eman.md`) once the author confirms, since the files are tracked in git.
+
+## Changes from v08 — report list live filter, card spacing, reject panel (Slice 4, presentation only)
+
+1. **Live filter (FR-14/15/16 views):** `report/list.html` lost its Apply/Reset buttons. `static/js/report-filter.js` re-fetches the same `GET /reports` route with `partial=true` on each change and swaps only the `results` fragment (`#report-results`, which carries the header count). `ReportController.list` gained the `partial` parameter and a `filterActive` flag that switches the empty state to "No reports match your filters. Clear filters". The plain GET form still works without JavaScript, and `ReportViewingUseCase.list()` runs for the partial response, so a filter can only narrow the actor's role-scoped visibility. Two tests were added to `ReportViewingIntegrationTest` (live-filter wiring for every role; partial response returns only the results fragment).
+2. **Card spacing:** `app.css` insets `.detail-field`, `h4`, `.actions` and `.photo-grid` inside flush cards that have a `.card-header`, and gives the last block bottom spacing, so body content no longer touches the border.
+3. **Manager reject control (FR-10/FR-11):** the Manager decision card's `details.reject-panel` was missing from that inset rule and its confirm button was unstyled. It now has its own card inset, a tinted bordered panel when open, a danger-outline **Reject this report…** summary and a red **Confirm rejection** button (`.btn-reject-confirm`, existing `--danger` token). Markup changed only inside the reject form; the POST route, `rejectReason` field, `required` validation and `th:open` re-open-on-error behaviour are unchanged. No Cancel button: `<details>` closes through its summary.
+4. **Verification status:** not run for this revision (no Maven in the authoring sandbox). Last verified: `mvn -o -B test` → 113 / 113 passing at v08. The two new tests and the rejection panel layout still need a run and a browser check by the author before committing. No PRD, architecture or ADR change is implied.
+5. **Housekeeping:** the snapshot naming mismatch described under History is recorded as an open issue; the "Overall" paragraph in section 7 named the wrong branch (`eman`); corrected to `Mahad`.
+
+## Changes from v07 — report detail page defect fix (Slice 4)
+
+1. **The View button always returned the error page:** `templates/report/detail.html`
+   guarded the version-history card with `#lists.isNotEmpty(versions)`. Thymeleaf 3.1.5's
+   `org.thymeleaf.expression.Lists` exposes only `toList`, `size`, `isEmpty`, `contains`,
+   `containsAll` and `sort`, so every `GET /reports/{id}` threw
+   `SpelEvaluationException EL1004E` → `TemplateInputException` → HTTP 500 → the generic
+   `templates/error.html`. Replaced with `!#lists.isEmpty(versions)`; this was the only
+   `isNotEmpty` in the templates.
+2. **Three pre-existing test defects corrected (test-only, no production behaviour change):**
+   * `ReportViewingIntegrationTest.ac15` — FR-04 refuses an Inspector whose Manager does not
+     handle the project, while the fixture submitted into another Manager's project as that
+     Inspector. New `ReportCycleTestSupport.submitReportToForeignManagerProject` re-designates
+     the fixture Inspector for the duration of the HTTP submission and restores the
+     designation in `finally`, so the submitted report snapshots the foreign Manager that the
+     BR-04 visibility assertions require.
+   * `ReportApprovalIntegrationTest.ac12` — the test asserted that the Manager and Admin
+     dashboards must not contain `REJECTION_REASON`, but FR-11 stores the reason on the report
+     itself and the shared `reportsCard` column follows FR-15 role visibility; FR-42 / AC-41
+     restrict only the *notification* to the owning Inspector (only `inspector.html` includes
+     `notificationsCard`). The assertions now check that no notification entry is rendered and
+     that the Manager's report row still carries the reason.
+   * `ReportApprovalIntegrationTest.fr43` — an Inspector POSTing `/reports/{id}/approve` is
+     denied by `SecurityConfig` (MANAGER-only rule with `accessDeniedPage("/403")`) before the
+     controller, so the expectation is now `403` with the row left `PENDING_APPROVAL`.
+3. **Assertions hardened against HTML comments:** `ac11` and `fr44` were matching the
+   `Manager decision` / `Version history` wording in `detail.html` comments, which survive
+   into the response; they now target the rendered `<h2>` headings so a regression in the
+   `th:if` guards actually fails the test.
+4. **Verification:** `mvn -o -B test` (JDK 21, offline) → **113 / 113 passing**, BUILD
+   SUCCESS — against a baseline of 113 run / 3 failures / 6 errors. The application was not
+   started, and this fix implies no PRD, architecture or ADR change.
+
+## Changes from v06 — SOR form layout and data model
+
+1. **SOR layout:** `templates/report/new.html` now follows the sketch: Add Report → SOR Details → Observer Details → Observation Details → Type of Observation / Company / Time / Location / Observation Hazard → Violator Details → Images → Submit. Observation date is required.
+2. **Report-level observation identity:** `observationDate`, `observationTime`, `location` and `observationType` are bound once on `ReportForm` and mirrored read-only into later observation blocks; they are not repeated per violation in the domain model.
+3. **Auto-filled header:** a new SOR-owned `observer_profile` table keyed by email supplies Name / Badge No / Title / Company for the signed-in Inspector. `ProjectEligibilityPort.Eligibility` now returns the selected project's `manager_email`, which is displayed in the form and snapshotted on `SafetyReport` and `ReportVersion`.
+4. **Replaced choices:** the old Hazard Category / Severity Level lists are replaced by configured `observation-hazards` / `risk-ratings` (`HSE_OBSERVATION_HAZARDS` / `HSE_RISK_RATINGS`); both still append OTHER with a conditional free-text input.
+5. **Violator details:** Name, Badge No, Title and Task Incharge are now required, user-editable fields on each repeated observation; Brief Description, Observation Hazard, Risk Rating, Action Recommended and photo evidence remain per violation.
+6. **Schema and seeds:** `schema.sql` / `schema-test.sql` add `observer_profile` and replace the report/violation/version columns accordingly; `data.sql` / `data-test.sql` seed demo observer profiles. `ddl-auto=validate` remains unchanged.
+7. **Tests:** added SOR validator, service-snapshot and end-to-end form/submission tests. `mvn clean test` passes 78/78.
+
+## Changes from v05 — report-form choices and evidence (superseded by v07)
+
+1. **Configurable dropdowns and conditional OTHER inputs:** v06 introduced the
+   configuration-driven choices and hidden/disabled OTHER inputs, including cloned
+   violation rows. v07 retains this behavior for Observation Hazard and Risk Rating.
+2. **Evidence:** `docs/Event Logs/Eman Ishaq workflow evidence log.md` records the
+   clean build, browser flow and database checks.
+3. **Verification:** the current `mvn clean test` run passes 78/78; the submitted-page
+   flow was rechecked with listed SOR values (no OTHER text required).
+
+## Changes from v04 — integration of Eman's Slice 3
+
+1. **Merged `origin/main` (Slices 1/2/6, packages `com.hse.reporting`) into Eman's
+   branch (Slice 3, package `hse.reporting`)**, keeping Slice 1's `pom.xml`,
+   `SecurityConfig` (email login), `fragments.html`, CSS design system and role
+   dashboards as the shared baseline. The merged build stays on Java 17 / Spring Boot
+   3.3.5 so the verified portable toolchain works.
+2. **Slice 3 report/photo use cases kept intact**, but its duplicate infrastructure
+   (own application class, security config, user details service, login controller and
+   user table) was removed in favour of the merged Slice 1 infrastructure.
+3. **FR-04 Inspector→Manager designation** is now held in the slice-owned
+   `inspector_designation` table; the shared `users` table stays owned by User and
+   Access Management. `project` collapsed into the shared `projects` table (`state`
+   replaces the old `closed` flag).
+4. **Theme/structure consistency:** report pages now use `fragments :: head` and
+   `fragments :: topbar`; `report-form.css` layers on the shared `app.css` tokens;
+   an INSPECTOR-only "+ New report" button was added to the Inspector dashboard heading.
+5. **Team decisions carried forward:** photographs capped at 3 per violation, 10 MB
+   each, JPEG/PNG only; Observation Hazard / Risk Rating lists are
+   configuration-driven and always include **OTHER**; FR-44 snapshots on first
+   submission; EC-12 double submission
+   blocked with a pessimistic-locked one-time token.
+6. **Schema:** `schema.sql` now includes the Slice 3 report/photo/designation tables,
+   so Hibernate stays on `ddl-auto=validate` (no runtime DDL generation). Slices 3
+   reads Project Management's owned `projects` entity/repository instead of defining
+   a second `Project` mapping.
+7. **Verification:** the current suite passes 78/78 (`mvn clean test`), and the browser flow was checked:
+   email login → Inspector dashboard → + New report button → photo submission → submitted
+   page → duplicate-warning replay. Admin dashboards and `/projects` still render
+   with the same shared theme.
+8. **Remaining integration debt (not in this UI pass):** dashboard `reports` /
+   `notifications` model attributes are still unsupplied (Slices 3–5 wiring).
+
+## Changes from v02
+
+1. **Plan version naming convention (team decision, 25 Nov 2026):** each team member
+   preserves their own plan versions with their name in the filename
+   (`plan-vNN-Mahad.md`, `plan-vNN-Manal.md`, `plan-vNN-Eman.md`). The shared current
+   artefact remains `docs/plans/plan.md`; historical versions are per-author so parallel
+   plans never collide.
+2. **Labor split recorded:** Manal = Slice 1 (foundation & auth), Eman = Slices 3–4
+   (report creation / approval), Mahad = Slice 2 (dashboard) + Slice 6 (project
+   management & closure).
+3. **Corrected closure FR citations:** v02 Slice 6 row cited "FR-34, FR-35" only.
+   Project closure is governed by **FR-32** (Open-report warning + confirm),
+   **FR-33** (confirm → auto-close all Open, then close project), **FR-34**
+   (decline → nothing changes), **FR-35** (Pending-report discard warning),
+   plus **FR-30** (create), **FR-31** (Manager assign/reassign + unique names),
+   **FR-36** (post-closure no report changes).
+4. **Slice 2 status:** UI delivered (dashboard.html, fragments/header.html,
+   dashboard.css); data integration pending Slices 1/3/4/5.
+5. **Slice 6 status:** in progress (this revision).
+
+---
+
+## 1. Product Objective
+
+Build the **HSE Safety Reporting System**: a web-based application for recording and
+managing safety incident reports across projects.
+
+- **Inspectors** create and submit standardized safety reports (photograph-only evidence).
+- **Managers** (one per project) review and approve or reject pending reports with a reason.
+- **Admin / HSE Engineers** oversee all projects, manage corrective actions, close/delete/
+  restore reports, reassign Managers, view audit history, and purge expired project data.
+
+Core lifecycle: submit → Pending Approval → approve → Open / reject → Rejected (editable
+by owner Inspector, resubmittable, versioned) → Admin closes → Closed (immutable) →
+delete → Deleted tab (Admin-only) → 3-month retention → purge all project data.
+
+## 2. Implementation Assumptions & Open Issues
+
+All 12 OQs and 8 assumptions are resolved/confirmed in `docs/PRD.md` §15/§16.
+Key points: ADR-08 stack (Java, Spring Boot, Thymeleaf, Spring Security, MySQL+JPA,
+local photo storage, single JAR); A-03 revised (rejection notification + edit/resubmit +
+version snapshots); incident = date + location + type; corrective action Open-only,
+Manager+Admin only; closure auto-closes Open and discards Pending on confirm; purge-all
+at 3 months; Manager reassignment + unique project names.
+
+**Team division (confirmed):**
+
+- **Manal** — Slice 1: application skeleton (pom.xml, main class, Spring Security,
+  MySQL config) + login/authorization.
+- **Eman** — Slice 3: report creation & photo evidence; Slice 4: approval/rejection.
+- **Mahad** — Slice 2: dashboard interface (UI delivered); Slice 6: project management
+  & closure (this revision).
+
+**Foundation decision:** "Wait for Manal" — Mahad writes files in standard Spring Boot
+paths; they are not compilable/runnable until Manal's skeleton arrives. Auth-dependent
+behavior is stubbed with `TODO(MANAL)`; report-dependent behavior with `TODO(EMAN)`.
+
+**Slice 3 decisions (27 Nov 2026):**
+
+- Photograph evidence: **max 3 per violation, 10 MB per file, JPEG and PNG only**;
+  content type and file signature are both validated server-side (ADR-06 unchanged).
+- Observation Hazard and Risk Rating lists are **team-supplied** through
+  `hse.form.observation-hazards` / `hse.form.risk-ratings`; `application.yml` ships
+  example values that can be replaced via `HSE_OBSERVATION_HAZARDS` /
+  `HSE_RISK_RATINGS` without code changes. The form always appends **OTHER** and
+  shows its free-text input only after OTHER is selected. No values are hard-coded
+  in Java classes. The old Hazard Category / Severity Level lists are replaced, not
+  retained on the Add Report page.
+- The SOR header auto-fills observer identity from `observer_profile` (keyed by the
+  signed-in Inspector's email) and the Manager from the selected project's
+  `manager_email`. Both are snapshotted at submission for auditability.
+- First submission records an immutable version snapshot (FR-44 / AC-37), so Slice 4
+  only needs to add resubmission behavior.
+- Double submission (EC-12) is prevented by a one-time form token with a pessimistic
+  database lock; the second POST reuses the first report instead of creating another.
+- A-04 is implemented as one `manager_email` on the Inspector's user record.
+- A portable JDK 17 / Maven 3.9.9 toolchain is used for local verification;
+  `mvn clean test` passes 78/78. Slices 1/2/6 sources are now present in the merged
+  tree.
+
+**Slice 6 open issues:**
+
+- **Port for Eman (AGENTS.md §6.8 proposal):** `ProjectReportSummary`
+  (`countOpen`, `countPending`, `closeAllOpen`, `discardPending`). Interim default
+  returns 0 / no-op with a loud `TODO(EMAN)` — closure works but the Flow 9.4 warnings
+  show zero counts until the report module lands. Real report side-effects are Eman's.
+- **Auth gates — RESOLVED (v04):** `/projects/**` requires ROLE_ADMIN in
+  `SecurityConfig`, re-enforced in the service layer by `requireAdmin()` in every
+  `ProjectController` handler (AGENTS.md §8; permission matrix §4: create/assign/close =
+  Admin Yes only). Covered by `ProjectAccessIntegrationTest`.
+- **Package — RESOLVED (v04):** Mahad's module lives in the single flat package
+  `com.hse.reporting.projectmanagement` (root `com.hse.reporting` matches Manal's
+  `@SpringBootApplication` scan root; kept flat so the package-private test seams
+  `Project.setIdForTest()` and `new ProjectService(store, reports)` stay usable).
+
+## 3. Vertical Slices
+
+| Slice | Name | Owner | Scope |
+|---|---|---|---|
+| 1 | Project Foundation & Authentication | Manal | Skeleton, schema baseline, Spring Security login, role + project-scope authorization (ADR-03). **Delivered and merged.** |
+| 2 | Dashboard Interface | Mahad | Post-login landing page: role-based report lists (FR-14/15/16), rejection notifications (FR-42). **UI delivered** inside Slice 1's role dashboards; data integration pending Slices 3/5. |
+| 3 | Report Creation & Photo Evidence | Eman | **Implemented and merged**: report form, project eligibility, single-incident + duplicate checks, photograph evidence, atomic submit with Pending Approval, version snapshot. |
+| 4 | Manager Approval & Rejection Workflow | Eman | Approve → Open (FR-09), reject with reason → Rejected + notification (FR-11, FR-42), edit/resubmit + versions (FR-43, FR-44). |
+| 5 | Report Visibility & Corrective Actions | — | Role-scoped report queries backing the dashboard lists (FR-14/15/16), corrective action CRUD while Open (FR-20, FR-21, FR-47). |
+| 6 | Project Management & Closure | **Mahad — delivered (merged)** | Create project (FR-30), assign/reassign Manager email + unique names (FR-31, EC-36), close with Open warning (FR-32) / confirm auto-close (FR-33) / decline (FR-34), Pending discard warning (FR-35), post-closure read-only (FR-36). |
+| 7 | Delete, Restore & Audit History | — | Delete → Deleted tab (FR-25), restore while project open (FR-26), audit actor/action/timestamp (FR-46), Admin-only audit view. |
+| 8 | Retention Purge | — | 3-month purge of ALL project data (FR-39, NFR-03). |
+
+## 4. Slice Priorities and Order
+
+1. **Slice 1** — Foundation & Auth (Manal; blocking everything data-wired).
+2. **Slice 2** — Dashboard interface (Mahad; UI delivered).
+3. **Slice 3** — Report creation (Eman, parallel).
+4. **Slice 4** — Approval/rejection loop (Eman).
+5. **Slice 5** — Visibility queries + corrective actions (feeds dashboard lists).
+6. **Slice 6** — Project management + closure (Mahad; in progress).
+7. **Slice 7** — Delete/restore/audit.
+8. **Slice 8** — Retention purge.
+
+## 5. Dependencies
+
+- Slice 1 blocks all data-wired slices (auth/session/roles).
+- Slice 2 UI: no hard dependency (delivered); data wiring ← Slices 1/3/4/5.
+- Slice 3 ← Slice 1; Slice 4 ← Slice 3; Slice 5 ← Slice 4;
+  Slice 6 ← Slice 1 (auth skeleton) + port stub for Slice 3/4 report counts;
+  Slice 7 ← Slice 6; Slice 8 ← Slice 6 (+ 7 for purging audit/deleted data).
+
+## 6. Acceptance Criteria
+
+Authoritative text in `docs/PRD.md` §11.
+
+| Slice | ACs |
+|---|---|
+| 1 | AC-01…AC-05 + NFR-01 |
+| 2 (Dashboard) | AC-12, AC-13, AC-14, AC-15, AC-16, AC-41 |
+| 3 | AC-06…AC-10, AC-37 |
+| 4 | AC-11, AC-12, AC-34 |
+| 5 | AC-17…AC-24, AC-40 |
+| **6 (Projects)** | **AC-27** (Open warning + confirm/decline), **AC-28** (Pending discard warning), **AC-31** (create + add Manager; second Manager refused), **AC-33** (authorization denial incl. direct access), plus AC-25, AC-26, AC-29, AC-30, AC-32, AC-35, AC-36 |
+| 7 | AC-38 |
+| 8 | AC-30, NFR-02, NFR-03 |
+
+Key exception/error cases for Slice 6: EC-09 (project without Manager not accepted for
+reports), EC-10 (second Manager refused), EC-13 (pending stays if Manager never acts),
+EC-14 (Manager replaced → new Manager views), EC-36 (duplicate project name refused
+with the name in the message).
+
+### Slice 3 implementation notes (v04)
+
+- **Presentation:** `web/report/ReportController`, `ReportForm`, `ViolationForm`,
+  `ReportFormValidator`, `templates/report/new.html`, `templates/report/submitted.html`,
+  `static/js/report-form.js`, `static/css/report-form.css`. The SOR form has one report
+  header (observer, project, manager, observation date/time/location/type) plus repeatable
+  observation/violator blocks; report-level identity is structurally shared and is still
+  enforced in `SafetyReportService`.
+- **Application:** `application/report/ReportSubmissionUseCase` (single transaction),
+  `SubmissionToken` (EC-12), `application/project/ProjectSelectionQuery`, ports
+  `AuthorizationPort` and `ProjectEligibilityPort`.
+- **Business modules:** `report/` (report, violations, submission state, progress state,
+  duplicate query, version snapshot) and `photo/` (validator, `PhotoStore`, local store,
+  metadata entity). Photograph access will inherit report authorization.
+- **Infrastructure:** JPA repositories, MySQL configuration, `data.sql` (dev profile seed
+  only), local photograph directory (`hse.photos.directory`).
+- **New tables (after merge):** shared `users` / `projects` from Slice 1/6 plus
+  `inspector_designation` (FR-04), `observer_profile`, `safety_report`,
+  `safety_violation`, `report_version`, `photograph_evidence`, `submission_token`.
+- **Verification:** JDK 17 + Maven 3.9 were installed and `mvn test` was run on
+  27 Nov 2026: **14 tests passed, 0 failed** (compilation succeeded). Unit tests cover
+  FR-02/05/06, FR-04 refusal cases, and photograph constraints.
+- **Local runtime verification (27 Nov 2026):** portable MySQL 8.4.9 configured at
+  `127.0.0.1:3306/hse_reporting`; the app started with the `dev` profile and served
+  `/login` and `/reports/new`. An Inspector login, report submission with one PNG
+  photograph, first version snapshot, and the duplicate-token refusal were all verified
+  against MySQL (one report, one violation, one photo row, no second report); the test
+  rows were then removed so the dev database starts clean. Automated integration tests
+  for AC-06…AC-10 and EC-12 are still to be added.
+
+## 7. Current Slice Status
+
+| Slice | Status |
+|---|---|
+| 1 — Foundation & Auth | **Delivered (Manal) and merged** — login, three role areas, deny-by-default security, demo seeds (her 32 tests) |
+| 2 — Dashboard Interface | **UI delivered (Mahad) and merged into Slice 1's dashboards** — Reports/Notifications cards render in `dashboard/admin|manager|inspector.html` with empty-state until Slices 3/5 wire the data; Inspector dashboard now links Inspectors to `/reports/new` with a **+ New report** button |
+| 3 — Report Creation & Photos | **Delivered (Eman) and merged** — SOR layout implemented with observer/manager snapshots and configured hazard/risk lists; 78 tests pass; end-to-end submission verified against MySQL and H2 (27 Nov 2026); pages use the shared fragments/CSS |
+| 4 — Approval & Rejection | **Delivered (Eman)** — full approval/rejection cycle: submit→PENDING_APPROVAL; approve→APPROVED+Open stays on Manager+Admin lists (AC-15); reject→REJECTED+reason+notification to owning Inspector only (FR-11/FR-42); Inspector edit+resubmit→same row back to PENDING+version N+1 (FR-43/44); version history visible Manager/Admin only (FR-44); 5 filters (status/project/open-closed/severity/incident type) for all three roles; EC-28 enforced (Manager/Admin keep EC-29 read-only). **View defect fixed (Mahad, 28 Nov 2026):** `report/detail.html` used the non-existent `#lists.isNotEmpty`, so `GET /reports/{id}` 500'd into the generic error page for every role — now `!#lists.isEmpty`. Three broken test expectations corrected (FR-04 fixture, notification-vs-reason scope, 403 on Inspector approve). **113 / 113 integration tests pass** (v08). **v09 (Mahad, 29 Nov 2026):** list live filter, card inset fix and Manager reject-panel redesign are in the working tree; their verification run is pending. |
+| 5 — Visibility & Corrective Actions | Not started |
+| 6 — Project Management & Closure | **Delivered (Mahad) and merged** — now compilable/runnable on Slice 1's skeleton; report side-effects still via the `ProjectReportSummary` port stub until Eman's module |
+| 7 — Delete, Restore & Audit | Not started |
+| 8 — Retention Purge | Not started |
+
+**Overall:** Slices 1 (Manal), 2 (Mahad), 3 (Eman) and 6 (Mahad) are now integrated in
+one application on branch `Mahad`. Slice 3's pages use the shared Slice 1 theme. The
+dashboard lists stay empty until the role-scoped query (Slices 3–5) supplies them; this
+integration pass was UI/structure only.
+
+### Dashboard model contract (Slice 2)
+
+Source of truth is the comment block in `templates/fragments.html` (copied verbatim in
+summary form here), which the merged role dashboards render via `fragments ::
+reportsCard` and `fragments :: notificationsCard`:
+
+| Attribute | Supplied by | Meaning |
+|---|---|---|
+| `currentUserEmail` / `currentUserRole` | `CurrentUserModelAdvice`, every request | Acting identity; role keys the card titles and nav visibility. |
+| `reports` | Application layer (Slices 3–5, **not yet supplied**) | **Already filtered** server-side to the acting role — presentation must not re-implement filtering (AGENTS.md §8): FR-14 Inspector → own reports only (pending, rejected+reason, Open, Closed); FR-15 Manager → reports of assigned projects only; FR-16 Admin → approved non-deleted Open + Closed across ALL projects, never Pending/Rejected (FR-12, AC-13). Fields used: `id, reference, project, observationDate, location, status, rejectionReason` (nullable). |
+| `notifications` | **Slice 4** — rejection notifications for the OWNING Inspector only (FR-42, AC-12/AC-41). Fields used: `id, reportReference, reason, createdAt`. |
+
+While the report module is absent both attributes are simply not supplied — the cards
+render their empty state ("No reports to show." / "No notifications.").
+**TODO(EMAN, Slices 3–5):** supply `reports` (role-scoped query owned by Safety Report
+Management). **TODO(Slice 4):** supply `notifications`.
+Scope note: no statistics/charts — outside PRD scope (AGENTS.md §12.15).
+
+---
+
+---
+
+*Living artefact. Update whenever sequencing, dependencies, scope, decisions, or
+implementation understanding changes; preserve every meaningful version as
+`plan-vNN-Mahad.md` in `docs/plans/` (zero-padded; teammates use their own names).*

@@ -107,6 +107,22 @@ a { color: var(--brand); }
     overflow: hidden;
 }
 
+/* Body copy inside a flush (padding: 0) card-header card still needs its own
+   inset, or the text runs into the border. .table-wrap is deliberately NOT
+   inset — .data-table cells pad themselves by the same 1.25rem as the header,
+   so the columns line up with the title and the table fills the card. */
+.card:has(> .card-header) > .detail-field,
+.card:has(> .card-header) > h4,
+.card:has(> .card-header) > .actions,
+.card:has(> .card-header) > .photo-grid {
+    margin-left: 1.25rem;
+    margin-right: 1.25rem;
+}
+/* ...and the last block needs breathing room at the bottom of the card. */
+.card:has(> .card-header) > :last-child:not(.table-wrap):not(.empty-state) {
+    margin-bottom: 1rem;
+}
+
 .lead { color: var(--muted); }
 .note { color: var(--muted); font-size: 0.9rem; }
 .muted { color: var(--muted); margin-left: 0.5rem; font-size: 0.9rem; }

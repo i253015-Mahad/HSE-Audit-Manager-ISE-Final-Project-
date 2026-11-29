@@ -179,6 +179,27 @@ abstract class ReportCycleTestSupport {
         return id;
     }
 
+    /**
+     * Submits a report into another Manager's project as the second Inspector.
+     *
+     * <p>FR-04 refuses an Inspector whose Manager does not handle the project, so the
+     * fixture re-designates the Inspector for the duration of the HTTP call and restores
+     * the designation afterwards; the submitted report then snapshots the foreign
+     * Manager, which is what the BR-04 visibility assertions need.
+     */
+    protected long submitReportToForeignManagerProject(long projectId, String location)
+        throws Exception {
+        jdbc.update("UPDATE inspector_designation SET manager_email = ? WHERE inspector_email = ?",
+            OTHER_MANAGER_EMAIL, OTHER_INSPECTOR_EMAIL);
+        try {
+            return submitReportAs(OTHER_INSPECTOR_EMAIL, projectId, location,
+                "INSPECTION_FINDING", "Low");
+        } finally {
+            jdbc.update("UPDATE inspector_designation SET manager_email = ? WHERE inspector_email = ?",
+                CYCLE_MANAGER_EMAIL, OTHER_INSPECTOR_EMAIL);
+        }
+    }
+
     // ------------------------------------------------------------------
     // HTTP helpers — the exact form contract of the application
     // ------------------------------------------------------------------

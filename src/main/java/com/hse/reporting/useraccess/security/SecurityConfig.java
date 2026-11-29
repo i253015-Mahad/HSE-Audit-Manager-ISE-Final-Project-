@@ -58,6 +58,8 @@ public class SecurityConfig {
                         // and re-checked per report (current project assignment + state) inside
                         // ReportDecisionUseCase (ASR-01). Declared BEFORE the fallback below.
                         .requestMatchers(org.springframework.http.HttpMethod.POST, "/reports/*/approve", "/reports/*/reject").hasRole(Role.MANAGER.name())
+                        // Corrective action and closure (FR-18/FR-20): Admin-only; re-checked in ReportClosureUseCase.
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/reports/*/close", "/reports/*/corrective-action", "/reports/*/corrective-action/delete").hasRole(Role.ADMIN.name())
                         // Report viewing is available to Inspector, Manager and Admin (FR-14/15/16).
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/reports", "/reports/*", "/reports/*/photos/*").hasAnyRole(Role.INSPECTOR.name(), Role.MANAGER.name(), Role.ADMIN.name())
                         // Fallback for any other /reports/** paths (Inspector-only: edit form,

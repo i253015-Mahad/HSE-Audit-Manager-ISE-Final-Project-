@@ -45,7 +45,7 @@ class ReportApprovalIntegrationTest extends ReportCycleTestSupport {
         // The Manager gets the decision UI on the detail page (FR-10).
         mockMvc.perform(get("/reports/" + reportId).with(user(CYCLE_MANAGER_EMAIL).roles("MANAGER")))
             .andExpect(status().isOk())
-            .andExpect(content().string(containsString("Manager decision")))
+            .andExpect(content().string(containsString("<h2>Manager decision</h2>")))
             .andExpect(content().string(containsString("Approve — move to Open")));
 
         approve(reportId);
@@ -66,7 +66,7 @@ class ReportApprovalIntegrationTest extends ReportCycleTestSupport {
             .andExpect(status().isOk())
             .andExpect(content().string(containsString("status-open")))
             // no further decisions once Open (FR-09)
-            .andExpect(content().string(not(containsString("Manager decision"))));
+            .andExpect(content().string(not(containsString("<h2>Manager decision</h2>"))));
 
         // FR-16 / AC-11: the Admin sees it now, on list and dashboard.
         mockMvc.perform(get("/reports").with(user(ADMIN_EMAIL).roles("ADMIN")))
@@ -110,14 +110,18 @@ class ReportApprovalIntegrationTest extends ReportCycleTestSupport {
             .andExpect(content().string(containsString(reference(reportId))))
             .andExpect(content().string(containsString(REJECTION_REASON)));
 
-        // Nobody else sees the notification (FR-42 / AC-41).
+        // Nobody else receives the rejection notification (FR-42 / AC-41): the
+        // notification card is rendered on the Inspector dashboard only. The reason
+        // itself stays stored with the report (FR-11), so the Manager's report row
+        // legitimately still carries it (FR-15 visibility of assigned projects).
         mockMvc.perform(get("/manager").with(user(CYCLE_MANAGER_EMAIL).roles("MANAGER")))
             .andExpect(status().isOk())
-            .andExpect(content().string(not(containsString(REJECTION_REASON))));
+            .andExpect(content().string(not(containsString("notification-reason"))))
+            .andExpect(content().string(containsString(REJECTION_REASON)));
 
         mockMvc.perform(get("/admin").with(user(ADMIN_EMAIL).roles("ADMIN")))
             .andExpect(status().isOk())
-            .andExpect(content().string(not(containsString(REJECTION_REASON))));
+            .andExpect(content().string(not(containsString("notification-reason"))));
 
         // FR-09: a rejected report cannot be decided again — the attempt is refused
         // on the detail page and the row keeps its state (AC-12).
@@ -360,12 +364,15 @@ class ReportApprovalIntegrationTest extends ReportCycleTestSupport {
             .andExpect(status().is3xxRedirection())
             .andExpect(redirectedUrl("/reports/" + reportId));
 
-        // attempt illegal approve on REJECTED report — must stay REJECTED, return 200 with "awaiting approval"
+        // An Inspector may never decide a report (FR-10): the URL-level rule denies
+        // before the controller, and the row keeps its state.
         mockMvc.perform(post("/reports/" + reportId + "/approve")
                         .with(user(INSPECTOR_EMAIL).roles("INSPECTOR"))
                         .with(csrf()))
-            .andExpect(status().isOk())
-            .andExpect(content().string(containsString("awaiting approval")));
+            .andExpect(status().isForbidden());
+
+        org.assertj.core.api.Assertions.assertThat(report(reportId).getSubmissionStatus())
+            .isEqualTo(SubmissionStatus.PENDING_APPROVAL);
 
         // Open: same refusal (edit form refused, no edit/resubmit on detail).
         mockMvc.perform(get("/reports/" + reportId + "/edit")
