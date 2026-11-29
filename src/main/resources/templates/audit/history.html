@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: headWithSite('Audit History')}"></head>
+<body>
+
+<header th:replace="~{fragments :: topbar}"></header>
+
+<main class="container">
+    <h1>Audit history</h1>
+    <p class="subtitle">Admin/HSE Engineer only — actor, action and timestamp for report closure, deletion and restoration (FR-46, AC-40).</p>
+
+    <section class="card">
+        <div class="card-header">
+            <h2>Recorded actions</h2>
+            <span class="card-note" th:text="${#lists.size(entries)} + ' entry/entries'">0 entry/entries</span>
+        </div>
+
+        <div class="table-wrap" th:if="${!entries.isEmpty()}">
+            <table class="data-table">
+                <thead>
+                <tr>
+                    <th scope="col">Actor</th>
+                    <th scope="col">Action</th>
+                    <th scope="col">Report</th>
+                    <th scope="col">Timestamp</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="entry : ${entries}">
+                    <td th:text="${entry.actorEmail}">user@example.com</td>
+                    <td><span class="badge" th:text="${entry.actionType}">REPORT_DELETED</span></td>
+                    <td class="cell-ref" th:text="${entry.reportReference}">RPT-0001</td>
+                    <td th:text="${#temporals.format(entry.timestamp, 'dd MMM yyyy, HH:mm')}">29 Nov 2026, 16:00</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="empty-state" th:if="${entries.isEmpty()}">
+            <p>No audit entries recorded yet.</p>
+        </div>
+    </section>
+</main>
+
+</body>
+</html>

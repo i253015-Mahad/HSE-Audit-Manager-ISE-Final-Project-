@@ -378,4 +378,22 @@ class ReportViewingIntegrationTest extends ReportCycleTestSupport {
         org.assertj.core.api.Assertions.assertThat(afterIllegalApprove.getSubmissionStatus())
             .isEqualTo(SubmissionStatus.REJECTED);
     }
+
+    /** Regression: SpEL selection in detail.html must not shadow the th:each violation. */
+    @Test
+    void detailRendersForEveryRoleWhenReportHasPhotograph() throws Exception {
+        long reportId = submitReportWithPhoto(createProject(), "Photo detail report");
+
+        mockMvc.perform(get("/reports/" + reportId).with(user(INSPECTOR_EMAIL).roles("INSPECTOR")))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Photographs")));
+        mockMvc.perform(get("/reports/" + reportId).with(user(CYCLE_MANAGER_EMAIL).roles("MANAGER")))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Photographs")));
+
+        approve(reportId);
+        mockMvc.perform(get("/reports/" + reportId).with(user(ADMIN_EMAIL).roles("ADMIN")))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Photographs")));
+    }
 }

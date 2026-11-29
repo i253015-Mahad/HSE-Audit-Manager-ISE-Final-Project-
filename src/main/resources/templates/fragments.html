@@ -48,6 +48,12 @@
             <!-- Report viewing with filters is available to all three roles (FR-14/15/16). -->
             <a class="navlink" th:if="${currentUserRole != null and currentUserRole != ''}"
                th:href="@{/reports}">Reports</a>
+            <!-- Deleted reports are Admin/HSE Engineer only (FR-26, FR-28). -->
+            <a class="navlink" th:if="${currentUserRole == 'ADMIN'}"
+               th:href="@{/reports/deleted}">Deleted</a>
+            <!-- Audit history is Admin/HSE Engineer only (FR-46). -->
+            <a class="navlink" th:if="${currentUserRole == 'ADMIN'}"
+               th:href="@{/audit}">Audit</a>
             <!-- The green role badge is the single role label and also returns the
                  user to their role dashboard; no duplicate plain-text dashboard link. -->
             <a class="badge role-badge" th:if="${currentUserRole == 'INSPECTOR'}" th:href="@{/inspector}">INSPECTOR</a>

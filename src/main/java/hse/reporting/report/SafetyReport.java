@@ -204,6 +204,23 @@ public class SafetyReport {
         progressStatus = ProgressStatus.CLOSED;
     }
 
+    /**
+     * FR-23 / FR-25: a Closed report is removed from active lists and moved
+     * to the Deleted tab. The Closed status itself is deliberately retained.
+     */
+    void markDeletedNow() {
+        deleted = true;
+    }
+
+    /**
+     * FR-27: a deleted report returns to the active reports. Its Closed status
+     * is deliberately unchanged — deletion and restoration only toggle the
+     * Deleted-tab flag (FR-25, BR-10).
+     */
+    void markRestoredNow() {
+        deleted = false;
+    }
+
     /** FR-11: Pending Approval -> Rejected, reason stored with the report. */
     void rejectNow(String reason) {
         submissionStatus = SubmissionStatus.REJECTED;
