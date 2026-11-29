@@ -36,3 +36,18 @@ dialog.confirm-dialog::backdrop { background: rgba(15, 23, 42, .55); }
     padding: 9px 16px; cursor: pointer; font: inherit; font-weight: 600; }
 .btn-restore-report:hover { filter: brightness(.92); }
 .confirm-actions .confirm-restore { background: var(--brand, #0f5132); color: #fff; border-color: var(--brand, #0f5132); font-weight: 600; }
+
+/* Cards with a header are flush (app.css), so body blocks need their own inset. */
+.card:has(> .card-header) > .ca-view,
+.card:has(> .card-header) > .ca-empty,
+.card:has(> .card-header) > .ca-form,
+.close-card > p,
+.restore-card > p {
+    margin-left: 1.25rem;
+    margin-right: 1.25rem;
+}
+.card:has(> .card-header) > .ca-view,
+.card:has(> .card-header) > .ca-empty,
+.close-card > p,
+.restore-card > p { margin-top: 1rem; }
+.card:has(> .card-header) > .ca-form { margin-bottom: 1.25rem; }
