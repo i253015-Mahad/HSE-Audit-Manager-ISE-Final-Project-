@@ -1,10 +1,43 @@
 # Implementation Plan — Current
 
-**Version:** v07 (current; author: Eman Ishaq; supersedes the v06 report-form choices revision)
-**Author:** Eman Ishaq
-**Date:** 27 November 2026
-**Status:** Slices 1, 2, 3 and 6 are merged into one runnable application on branch `eman`. The report form now implements the hand-drawn SOR layout: SOR Details, Observer Details, Observation Details, repeated observation/violator blocks, Images and Submit. Observer identity and the selected project's Manager are resolved server-side and snapshotted on submission.
-**History:** Supersedes v06 (hazard/severity dropdown choices). The pre-merge Eman revision is preserved as `plan-v04-Eman.md`; v05/v06 remain in git history.
+**Version:** v08 (current; author: Mahad; supersedes the v07 SOR form layout revision)
+**Author:** Mahad
+**Date:** 28 November 2026
+**Status:** Slices 1, 2, 3 and 6 are merged into one runnable application on branch `Mahad`, and Slice 4 (approval/rejection cycle) is delivered. The report form implements the hand-drawn SOR layout: SOR Details, Observer Details, Observation Details, repeated observation/violator blocks, Images and Submit. Observer identity and the selected project's Manager are resolved server-side and snapshotted on submission. v08 fixes the Slice 4 rendering defect that made every report **View** page return the generic error page.
+**History:** Supersedes v07 (SOR form layout and data model, Eman Ishaq), preserved as `plan-v07-Eman.md`. Every superseded revision now has a snapshot alongside this file per AGENTS.md §15.3: `plan-v01-Mahad.md`, `plan-v02-Mahad.md`, `plan-v02-Manal.md`, `plan-v03-Mahad.md`, `plan-v04-Eman.md`, `plan-v05-Eman.md`, `plan-v06-Eman.md`, `plan-v07-Eman.md`. v05–v07 had been left only in git history and were backfilled on 28 November 2026.
+
+## Changes from v07 — report detail page defect fix (Slice 4)
+
+1. **The View button always returned the error page:** `templates/report/detail.html`
+   guarded the version-history card with `#lists.isNotEmpty(versions)`. Thymeleaf 3.1.5's
+   `org.thymeleaf.expression.Lists` exposes only `toList`, `size`, `isEmpty`, `contains`,
+   `containsAll` and `sort`, so every `GET /reports/{id}` threw
+   `SpelEvaluationException EL1004E` → `TemplateInputException` → HTTP 500 → the generic
+   `templates/error.html`. Replaced with `!#lists.isEmpty(versions)`; this was the only
+   `isNotEmpty` in the templates.
+2. **Three pre-existing test defects corrected (test-only, no production behaviour change):**
+   * `ReportViewingIntegrationTest.ac15` — FR-04 refuses an Inspector whose Manager does not
+     handle the project, while the fixture submitted into another Manager's project as that
+     Inspector. New `ReportCycleTestSupport.submitReportToForeignManagerProject` re-designates
+     the fixture Inspector for the duration of the HTTP submission and restores the
+     designation in `finally`, so the submitted report snapshots the foreign Manager that the
+     BR-04 visibility assertions require.
+   * `ReportApprovalIntegrationTest.ac12` — the test asserted that the Manager and Admin
+     dashboards must not contain `REJECTION_REASON`, but FR-11 stores the reason on the report
+     itself and the shared `reportsCard` column follows FR-15 role visibility; FR-42 / AC-41
+     restrict only the *notification* to the owning Inspector (only `inspector.html` includes
+     `notificationsCard`). The assertions now check that no notification entry is rendered and
+     that the Manager's report row still carries the reason.
+   * `ReportApprovalIntegrationTest.fr43` — an Inspector POSTing `/reports/{id}/approve` is
+     denied by `SecurityConfig` (MANAGER-only rule with `accessDeniedPage("/403")`) before the
+     controller, so the expectation is now `403` with the row left `PENDING_APPROVAL`.
+3. **Assertions hardened against HTML comments:** `ac11` and `fr44` were matching the
+   `Manager decision` / `Version history` wording in `detail.html` comments, which survive
+   into the response; they now target the rendered `<h2>` headings so a regression in the
+   `th:if` guards actually fails the test.
+4. **Verification:** `mvn -o -B test` (JDK 21, offline) → **113 / 113 passing**, BUILD
+   SUCCESS — against a baseline of 113 run / 3 failures / 6 errors. The application was not
+   started, and this fix implies no PRD, architecture or ADR change.
 
 ## Changes from v06 — SOR form layout and data model
 
@@ -243,7 +276,7 @@ with the name in the message).
 | 1 — Foundation & Auth | **Delivered (Manal) and merged** — login, three role areas, deny-by-default security, demo seeds (her 32 tests) |
 | 2 — Dashboard Interface | **UI delivered (Mahad) and merged into Slice 1's dashboards** — Reports/Notifications cards render in `dashboard/admin|manager|inspector.html` with empty-state until Slices 3/5 wire the data; Inspector dashboard now links Inspectors to `/reports/new` with a **+ New report** button |
 | 3 — Report Creation & Photos | **Delivered (Eman) and merged** — SOR layout implemented with observer/manager snapshots and configured hazard/risk lists; 78 tests pass; end-to-end submission verified against MySQL and H2 (27 Nov 2026); pages use the shared fragments/CSS |
-| 4 — Approval & Rejection | **Delivered (Eman)** — full approval/rejection cycle: submit→PENDING_APPROVAL; approve→APPROVED+Open stays on Manager+Admin lists (AC-15); reject→REJECTED+reason+notification to owning Inspector only (FR-11/FR-42); Inspector edit+resubmit→same row back to PENDING+version N+1 (FR-43/44); version history visible Manager/Admin only (FR-44); 5 filters (status/project/open-closed/severity/incident type) for all three roles; EC-28 enforced (Manager/Admin keep EC-29 read-only). 113 integration tests pass.
+| 4 — Approval & Rejection | **Delivered (Eman)** — full approval/rejection cycle: submit→PENDING_APPROVAL; approve→APPROVED+Open stays on Manager+Admin lists (AC-15); reject→REJECTED+reason+notification to owning Inspector only (FR-11/FR-42); Inspector edit+resubmit→same row back to PENDING+version N+1 (FR-43/44); version history visible Manager/Admin only (FR-44); 5 filters (status/project/open-closed/severity/incident type) for all three roles; EC-28 enforced (Manager/Admin keep EC-29 read-only). **View defect fixed (Mahad, 28 Nov 2026):** `report/detail.html` used the non-existent `#lists.isNotEmpty`, so `GET /reports/{id}` 500'd into the generic error page for every role — now `!#lists.isEmpty`. Three broken test expectations corrected (FR-04 fixture, notification-vs-reason scope, 403 on Inspector approve). **113 / 113 integration tests pass.** |
 | 5 — Visibility & Corrective Actions | Not started |
 | 6 — Project Management & Closure | **Delivered (Mahad) and merged** — now compilable/runnable on Slice 1's skeleton; report side-effects still via the `ProjectReportSummary` port stub until Eman's module |
 | 7 — Delete, Restore & Audit | Not started |

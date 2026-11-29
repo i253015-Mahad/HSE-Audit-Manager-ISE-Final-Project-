@@ -97,11 +97,38 @@ This log records the evolution of the HSE Audit Manager product driven by **Maha
 
 ---
 
+### 5. Report Detail Page ("View") Defect Fix & Suite Green-Up
+* **Slice ID / Name**: Slice 4 post-delivery hardening — report detail rendering defect
+* **Related Requirement(s)**: FR-04 (Project Eligibility), FR-10 (Manager approve/reject), FR-11 (rejection reason stored with report), FR-42 / AC-41 (notification to owning Inspector only), FR-44 (version history visibility), BR-04 (role-scoped report visibility)
+* **Leading / Responsible Member**: Mahad
+* **Acceptance Criteria**:
+  * AC-14: `GET /reports/{id}` renders `templates/report/detail.html` (200) for Inspector, Manager and Admin — the **View** action no longer falls through to the generic `templates/error.html`.
+  * AC-15: Version-history card renders only for Manager/Admin (FR-44) and the Manager decision panel only while the report is Pending Approval (FR-10); both are now asserted on rendered markup rather than on template comments.
+  * AC-16: Full suite green — `mvn -o -B test` reports **113 run, 0 failures, 0 errors** (BUILD SUCCESS), against a baseline of 113 run / 3 failures / 6 errors.
+* **HITL / AFK Mode**: HITL (User selected the scope "Fix View bug + all 3 tests", then instructed "ok fix the issues, do not run the app, update the plan and my event log").
+* **AI Chat / Task Reference**: Stop the website, then fix the report **View** button that always opened an error page.
+* **Important Iterations & Self-Corrections**:
+  * *Iteration 1 (Stop the website)*: Identified and stopped the running Spring Boot process (PID 16464, `com.hse.reporting.HseReportingApplication` on port 8080); verified no other dev-server ports were listening.
+  * *Iteration 2 (Root cause, not a data issue)*: `report/detail.html` line 130 used `#lists.isNotEmpty(versions)`. Thymeleaf 3.1.5 exposes no `isNotEmpty` on `org.thymeleaf.expression.Lists` (confirmed with `javap`), so every detail request threw `SpelEvaluationException EL1004E` → `TemplateInputException` → 500 → generic error page. Replaced with `!#lists.isEmpty(versions)`; it was the only `isNotEmpty` in the templates.
+  * *Iteration 3 (Fixture corrected for FR-04)*: `ac15` submitted into another Manager's project as an Inspector designated to a different Manager, so FR-04 refused the POST and the redirect never happened. Added `ReportCycleTestSupport.submitReportToForeignManagerProject`, which re-designates the fixture Inspector for the duration of the HTTP call and restores it in `finally`, so the report snapshots the foreign Manager the BR-04 assertions need.
+  * *Iteration 4 (Assertion scope corrected)*: `ac12` demanded that the Manager dashboard hide `REJECTION_REASON`, but FR-11 stores the reason on the report and the shared `reportsCard` column follows FR-15 visibility; FR-42/AC-41 restrict only the *notification* (only `inspector.html` includes `notificationsCard`). Assertions now check for no rendered notification plus the reason's presence in the Manager's row. `fr43` expected 200 for an Inspector POSTing `/reports/{id}/approve`, while `SecurityConfig` denies it MANAGER-only and returns 403 before the controller — expectation corrected to `isForbidden()` with the row left `PENDING_APPROVAL`.
+  * *Iteration 5 (Assertions hardened)*: `ac11` and `fr44` were matching the `Manager decision` / `Version history` wording inside HTML comments in `detail.html`, which survive into the response. Both now target the rendered `<h2>` headings so a real regression in the `th:if` guards fails the test.
+  * *Iteration 6 (Plan version history restored)*: bumping `plan.md` to v08 left v05, v06 and v07 without the snapshot files AGENTS.md §15.3 requires. Backfilled `plan-v05-Eman.md`, `plan-v06-Eman.md` and `plan-v07-Eman.md` from git history (`20491a1~1`, `20491a1`, `HEAD`); `plan-v07-Eman.md` verified byte-identical to the pre-edit `plan.md` with `fc /b`. `docs/plans/` now holds a continuous v01–v07 archive beside the active v08.
+* **Test / Check Result**: Baseline before changes: **113 run / 3 failures / 6 errors** (all 6 errors were `TemplateInputException` in `report/detail.html`). After changes: **113 run / 0 failures / 0 errors — BUILD SUCCESS**. Verified with `$env:JAVA_HOME='D:\Mahad\Tools\jdk-21'; & 'D:\Mahad\Tools\maven\bin\mvn.cmd' -o -B test`. The application was **not** started, per the user's instruction.
+* **Human Decision**: **Accept** (scope chosen by the user; app run explicitly waived).
+* **Major Issue / Change**: One-line production fix in `templates/report/detail.html` plus three test corrections; 4 source files changed, 42 insertions, 14 deletions. Plan history gap closed (v05–v07 archived). No PRD, architecture or ADR change is implied.
+* **Relevant plan.md Version**: `docs/plans/plan.md` (v08), superseding `plan-v07-Eman.md`
+* **Integration Status**: Applied on `Mahad`; left **uncommitted** pending explicit consent (AGENTS.md §15.1).
+
+---
+
 ## Technical & Architectural Summary
 
 ### Branches & Repository Policy
 * **Active Branch**: `Mahad` (ahead of `origin/Mahad`).
 * **Branch Policy (AGENTS.md §15.1)**: All work performed directly on current working branch (`Mahad`). No unrequested branch creation.
+* **Working Tree (28 Nov 2026)**: entry 5 left 9 files uncommitted — 4 source/test files (`templates/report/detail.html`, `ReportApprovalIntegrationTest.java`, `ReportCycleTestSupport.java`, `ReportViewingIntegrationTest.java`), `docs/plans/plan.md` (v08), 3 backfilled plan snapshots (`plan-v05-Eman.md`, `plan-v06-Eman.md`, `plan-v07-Eman.md`) and this log. No commit, push or branch was made without explicit consent.
+* **Verification Tooling**: no `mvnw` and `mvn` is not on PATH; the suite is run offline with `$env:JAVA_HOME='D:\Mahad\Tools\jdk-21'; & 'D:\Mahad\Tools\maven\bin\mvn.cmd' -o -B test` (H2 profile `test`).
 
 ### Rejected / Revised Approaches
 1. **Junction Table `project_manager` (Rejected)**: Initially present in Manal's Slice 1 DDL. Rejected in favor of direct `projects.manager_email` column (Decision D1) to simplify ownership queries and prevent state sync bugs.

@@ -71,8 +71,8 @@ class ReportViewingIntegrationTest extends ReportCycleTestSupport {
         long ownProject = createProject();
         long foreignProject = createProjectForOtherManager();
         long ownId = submitReport(ownProject, "AC15 assigned project report");
-        long foreignId = submitReportAs(OTHER_INSPECTOR_EMAIL, foreignProject,
-            "AC15 foreign project report", "INSPECTION_FINDING", "Low");
+        long foreignId = submitReportToForeignManagerProject(foreignProject,
+            "AC15 foreign project report");
 
         mockMvc.perform(get("/reports").with(user(CYCLE_MANAGER_EMAIL).roles("MANAGER")))
             .andExpect(status().isOk())
@@ -285,17 +285,17 @@ class ReportViewingIntegrationTest extends ReportCycleTestSupport {
 
         mockMvc.perform(get("/reports/" + reportId).with(user(CYCLE_MANAGER_EMAIL).roles("MANAGER")))
             .andExpect(status().isOk())
-            .andExpect(content().string(containsString("Version history")))
+            .andExpect(content().string(containsString("<h2>Version history</h2>")))
             .andExpect(content().string(containsString("v1")));
 
         mockMvc.perform(get("/reports/" + reportId).with(user(ADMIN_EMAIL).roles("ADMIN")))
             .andExpect(status().isOk())
-            .andExpect(content().string(containsString("Version history")));
+            .andExpect(content().string(containsString("<h2>Version history</h2>")));
 
         // The Inspector sees the current version only (FR-44).
         mockMvc.perform(get("/reports/" + reportId).with(user(INSPECTOR_EMAIL).roles("INSPECTOR")))
             .andExpect(status().isOk())
-            .andExpect(content().string(not(containsString("Version history"))));
+            .andExpect(content().string(not(containsString("<h2>Version history</h2>"))));
     }
 
     // ------------------------------------------------------------------

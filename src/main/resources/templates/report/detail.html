@@ -127,7 +127,7 @@
     </section>
 
     <!-- Version history (FR-44) — supplied only for Manager/Admin (Inspector sees current version) -->
-    <section class="card" th:if="${#lists.isNotEmpty(versions)}">
+    <section class="card" th:if="${!#lists.isEmpty(versions)}">
         <div class="card-header">
             <h2>Version history</h2>
             <span class="card-note">Every submission and resubmission (FR-44)</span>
