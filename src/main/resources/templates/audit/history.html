@@ -7,7 +7,7 @@
 
 <main class="container">
     <h1>Audit history</h1>
-    <p class="subtitle">Admin/HSE Engineer only — actor, action and timestamp for report closure, deletion and restoration (FR-46, AC-40).</p>
+    <p class="subtitle">Admin/HSE Engineer only — actor, action and timestamp for report closure, deletion and restoration and for project Manager reassignment (FR-45, FR-46, AC-38, AC-40).</p>
 
     <section class="card">
         <div class="card-header">
@@ -22,6 +22,7 @@
                     <th scope="col">Actor</th>
                     <th scope="col">Action</th>
                     <th scope="col">Report</th>
+                    <th scope="col">Details</th>
                     <th scope="col">Timestamp</th>
                 </tr>
                 </thead>
@@ -30,6 +31,7 @@
                     <td th:text="${entry.actorEmail}">user@example.com</td>
                     <td><span class="badge" th:text="${entry.actionType}">REPORT_DELETED</span></td>
                     <td class="cell-ref" th:text="${entry.reportReference}">RPT-0001</td>
+                    <td th:text="${entry.detail}">Project: old@x → new@x</td>
                     <td th:text="${#temporals.format(entry.timestamp, 'dd MMM yyyy, HH:mm')}">29 Nov 2026, 16:00</td>
                 </tr>
                 </tbody>

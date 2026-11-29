@@ -1,10 +1,19 @@
 # Implementation Plan — Current
 
-**Version:** v12 (current; author: Eman; supersedes v11)
-**Author:** Eman
+**Version:** v13 (current; supersedes v12, which is preserved unchanged as `plan-v12.md`)
+**Author:** Mahad (with Claude)
 **Date:** 29 November 2026
-**Status:** Slices 1, 2, 3, 4 and 6 are merged into one runnable application on branch `Mahad`. v11 added Slice 7's report restoration end-to-end; v12 adds the Admin-only audit-history view (FR-46). The 3-month retention purge remains open. The report form still implements the hand-drawn SOR layout; observer identity and the selected project's Manager are resolved server-side and snapshotted on submission.
+**Status:** v13 closes the three open items: Manager-reassignment audit (FR-45/46), real project closure (FR-32…FR-36) and the 3-month retention purge (Slice 8, FR-39/NFR-03). **Not yet compiled or run** — the authoring sandbox had no Maven dependencies, so `mvn test` must be run before committing. Earlier status: Slices 1, 2, 3, 4 and 6 are merged into one runnable application on branch `Mahad`. v11 added Slice 7's report restoration end-to-end; v12 adds the Admin-only audit-history view (FR-46). The 3-month retention purge remains open. The report form still implements the hand-drawn SOR layout; observer identity and the selected project's Manager are resolved server-side and snapshotted on submission.
 **History:** Supersedes v10 (`plan-v10-Mahad.md` — a snapshot carrying v09 content; the pre-existing off-by-one is deliberately left untouched) and v09 (`plan-v09-Mahad.md`), itself superseding v08 (`plan-v08-Mahad.md`). Snapshots present in `docs/plans/` per AGENTS.md §15.3: `plan-v01-Mahad.md`, `plan-v02-Mahad.md`, `plan-v02-Manal.md`, `plan-v03-Mahad.md`, `plan-v04-Eman.md`, `plan-v04-Mahad.md` (content: v05 merged integration), `plan-v05-Mahad.md` (content: v06, Eman), `plan-v06-Mahad.md` (content: v07, Eman), `plan-v08-Mahad.md`, `plan-v09-Mahad.md`, `plan-v10-Mahad.md`, `plan-v11-Eman.md`, `plan-v12-Eman.md`. **Open issue (unchanged):** the middle three files are numbered one lower than the version they contain and the v05–v07 snapshots the v08 revision describes as `plan-v05/06/07-Eman.md` are not on disk under those names; rename (`plan-v04-Mahad.md` → `plan-v05-Eman.md`, `plan-v05-Mahad.md` → `plan-v06-Eman.md`, `plan-v06-Mahad.md` → `plan-v07-Eman.md`) once the author confirms, since the files are tracked in git.
+
+## Changes from v12 — reassignment audit, working closure, retention purge (Slice 8)
+
+1. **Manager reassignment audit (FR-45, FR-46, AC-38, EC-35):** new port `projectmanagement/ProjectAuditTrail`, implemented by `application/audit/ManagerReassignmentAudit` (resolves the acting Admin, writes `MANAGER_REASSIGNED` with project, old and new Manager). `ProjectService.reassignManager` is now `@Transactional`, so entry and change commit together; refused reassignments write nothing. `audit_history` gained `project_id` and `detail`; the Admin `/audit` page shows a Details column.
+2. **Project closure now real (FR-32…FR-35, AC-27, AC-28):** the `ProjectReportSummary.DEFAULT` no-op stub is removed. New `application/report/ProjectReportAdapter` supplies the warning counts, auto-closes every Open report (audited `REPORT_CLOSED` against the closing Admin) and discards Pending reports by removing them with violations, versions, notifications, tokens and photograph rows/files. `ProjectService.closeConfirmed` is `@Transactional` (all-or-nothing); photograph files are deleted only after commit. Rejected reports are left as they are (not named by FR-33/FR-35). Post-closure read-only rules (FR-36…FR-38) were already in place.
+3. **Retention purge (FR-39, NFR-03, BR-14, EC-30, AC-30):** `Project.getPurgeAt()` / `isRetentionExpired()` (closedAt + 3 months); `RetentionPurgeService` purges each expired project in its own transaction through the new `ProjectDataPurge` port (also implemented by `ProjectReportAdapter`: reports in all states incl. Deleted tab, versions, violations, corrective actions, notifications, photographs, audit history), then deletes the project record. `RetentionPurgeScheduler` runs hourly (`hse.retention.cron` / `HSE_RETENTION_CRON`, `hse.retention.enabled`; disabled in the test profile). The project list shows a "Data purged on" column.
+4. **Schema:** `audit_history.project_id`, `detail`. `schema.sql` upgrades existing MySQL databases idempotently (information_schema check + PREPARE); `schema-test.sql` updated. The upgrade snippet has not been run against MySQL.
+5. **Tests:** `ProjectServiceTest` updated for the new constructor plus 3 tests (reassignment audit, refused reassignment, retention boundary); new `ProjectClosureRetentionIntegrationTest` (4 closure/audit/purge scenarios + open project never purged). **Not run yet.**
+6. **Decisions to confirm:** auto-closed reports on project closure are audited as `REPORT_CLOSED` (FR-46 reading); "discard" = permanent removal of Pending reports (no new status, AGENTS §12.11); no audit entry is written for the purge itself because audit history is purged with the project.
 
 ## Changes from v11 — Slice 7 Admin audit-history view (Eman)
 
@@ -227,7 +236,7 @@ behavior is stubbed with `TODO(MANAL)`; report-dependent behavior with `TODO(EMA
 | 5 | Report Visibility & Corrective Actions | — | Role-scoped report queries backing the dashboard lists (FR-14/15/16), corrective action CRUD while Open (FR-20, FR-21, FR-47). |
 | 6 | Project Management & Closure | **Mahad — delivered (merged)** | Create project (FR-30), assign/reassign Manager email + unique names (FR-31, EC-36), close with Open warning (FR-32) / confirm auto-close (FR-33) / decline (FR-34), Pending discard warning (FR-35), post-closure read-only (FR-36). |
 | 7 | Delete, Restore & Audit History | **Eman — delivered** | Delete → Deleted tab (FR-25), restore while project open (FR-27), and the Admin-only audit-history view (FR-46) are implemented. Manager-reassignment audit recording remains a separate open item. |
-| 8 | Retention Purge | — | 3-month purge of ALL project data (FR-39, NFR-03). |
+| 8 | Retention Purge | **Delivered (v13, untested)** | 3-month purge of ALL project data (FR-39, NFR-03). |
 
 ## 4. Slice Priorities and Order
 
@@ -308,15 +317,13 @@ with the name in the message).
 | 4 — Approval & Rejection | **Delivered (Eman)** — full approval/rejection cycle: submit→PENDING_APPROVAL; approve→APPROVED+Open stays on Manager+Admin lists (AC-15); reject→REJECTED+reason+notification to owning Inspector only (FR-11/FR-42); Inspector edit+resubmit→same row back to PENDING+version N+1 (FR-43/44); version history visible Manager/Admin only (FR-44); 5 filters (status/project/open-closed/severity/incident type) for all three roles; EC-28 enforced (Manager/Admin keep EC-29 read-only). **View defect fixed (Mahad, 28 Nov 2026):** `report/detail.html` used the non-existent `#lists.isNotEmpty`, so `GET /reports/{id}` 500'd into the generic error page for every role — now `!#lists.isEmpty`. Three broken test expectations corrected (FR-04 fixture, notification-vs-reason scope, 403 on Inspector approve). **113 / 113 integration tests pass** (v08). **v09 (Mahad, 29 Nov 2026):** list live filter, card inset fix and Manager reject-panel redesign are in the working tree; their verification run is pending. |
 | 5 — Visibility & Corrective Actions | Not started |
 | 6 — Project Management & Closure | **Delivered (Mahad) and merged** — now compilable/runnable on Slice 1's skeleton; report side-effects still via the `ProjectReportSummary` port stub until Eman's module |
-| 7 — Delete, Restore & Audit | **Delivered (Eman)** — Deleted tab, Admin-only restore while the project is open, closure restrictions, retained evidence, both report audit entries and the Admin-only audit-history view; 12 new integration tests across v11/v12, 130/130 passing (including a report-detail photo regression test). Manager-reassignment audit recording still open. |
-| 8 — Retention Purge | Not started |
+| 7 — Delete, Restore & Audit | **Delivered (Eman)** — Deleted tab, Admin-only restore while the project is open, closure restrictions, retained evidence, both report audit entries and the Admin-only audit-history view; 12 new integration tests across v11/v12, 130/130 passing (including a report-detail photo regression test). Manager-reassignment audit recorded since v13. |
+| 8 — Retention Purge | **Implemented in v13 — awaiting `mvn test`** — scheduled purge via `RetentionPurgeService` + `ProjectDataPurge` port |
 
 **Overall:** Slices 1 (Manal), 2 (Mahad), 3 (Eman), 4 (Eman), 6 (Mahad) and Slice 7's
 delete/restore plus Admin audit-history view (Eman) are integrated in one runnable
 application on branch `Mahad`; Slice 3's pages use the shared Slice 1 theme and the
-role-scoped dashboard lists are live. Still open: Manager-reassignment audit recording
-(FR-45/46), the 3-month retention purge (FR-39/NFR-03), and the pre-existing
-`ProjectReportSummary` `TODO(EMAN)` no-op port stub that leaves closure warnings at zero.
+role-scoped dashboard lists are live. v13 adds Manager-reassignment audit (FR-45/46), real closure side-effects (the `ProjectReportSummary` stub is gone) and the 3-month retention purge (FR-39/NFR-03). Still open: run `mvn test` (v13 code is uncompiled).
 Verified at v12 with `mvn -o -B test` (portable Temurin 17 + Maven 3.9.9, offline):
 **130 / 130 passing, BUILD SUCCESS** (126 before the audit view; 118 before delete/restore).
 

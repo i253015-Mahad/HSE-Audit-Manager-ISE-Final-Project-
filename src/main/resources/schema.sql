@@ -197,13 +197,35 @@ CREATE TABLE IF NOT EXISTS corrective_action (
   DEFAULT CHARSET = utf8mb4;
 
 -- FR-46 / ADR-05: audit history (actor, action type, timestamp).
+-- project_id: set for project-level actions (Manager reassignment, FR-45) so the
+--             entry is purged with its project (FR-39); detail: readable context.
 CREATE TABLE IF NOT EXISTS audit_history (
     id          BIGINT       NOT NULL AUTO_INCREMENT,
     actor_email VARCHAR(255) NOT NULL,
     action_type VARCHAR(50)  NOT NULL,
     report_id   BIGINT       NULL,
+    project_id  BIGINT       NULL,
+    detail      VARCHAR(700) NULL,
     created_at  DATETIME(6)  NOT NULL,
     PRIMARY KEY (id),
-    KEY idx_audit_report (report_id)
+    KEY idx_audit_report (report_id),
+    KEY idx_audit_project (project_id)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4;
+
+-- Idempotent upgrade for databases created before project_id / detail existed
+-- (CREATE TABLE IF NOT EXISTS leaves an old table untouched, and MySQL has no
+-- ADD COLUMN IF NOT EXISTS). A no-op on a fresh or already-upgraded database.
+SET @hse_has_col = (SELECT COUNT(*) FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'audit_history' AND COLUMN_NAME = 'project_id');
+SET @hse_ddl = IF(@hse_has_col = 0, 'ALTER TABLE audit_history ADD COLUMN project_id BIGINT NULL, ADD KEY idx_audit_project (project_id)', 'SELECT 1');
+PREPARE hse_stmt FROM @hse_ddl;
+EXECUTE hse_stmt;
+DEALLOCATE PREPARE hse_stmt;
+
+SET @hse_has_col = (SELECT COUNT(*) FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'audit_history' AND COLUMN_NAME = 'detail');
+SET @hse_ddl = IF(@hse_has_col = 0, 'ALTER TABLE audit_history ADD COLUMN detail VARCHAR(700) NULL', 'SELECT 1');
+PREPARE hse_stmt FROM @hse_ddl;
+EXECUTE hse_stmt;
+DEALLOCATE PREPARE hse_stmt;

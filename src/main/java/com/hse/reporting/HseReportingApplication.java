@@ -6,6 +6,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Single deployable application (ADR-01) built with the approved stack (ADR-08):
@@ -25,6 +26,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 @EntityScan(basePackages = {"com.hse.reporting", "hse.reporting"})
 @EnableJpaRepositories(basePackages = {"com.hse.reporting", "hse.reporting"})
 @EnableConfigurationProperties(ReportOptions.class)
+@EnableScheduling
 public class HseReportingApplication {
 
     public static void main(String[] args) {

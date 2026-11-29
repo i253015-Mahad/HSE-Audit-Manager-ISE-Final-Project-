@@ -8,4 +8,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     /** FR-42: newest first, for one Inspector only. */
     List<Notification> findByInspectorEmailOrderByCreatedAtDesc(String inspectorEmail);
+
+    /** FR-39 / FR-35: notifications go with their reports. */
+    void deleteByReportIdIn(java.util.Collection<Long> reportIds);
 }

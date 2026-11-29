@@ -13,7 +13,7 @@ projects, with role-based workflows for Inspectors, Managers, and Admin/HSE Engi
   reassign Managers; view audit history; manage project lifecycle and retention purge.
 
 **Report lifecycle:** Pending Approval → Open (approved) / Rejected (editable, resubmittable)
-→ Closed (immutable) → Deleted (Admin-only tab) → purged after 3-month retention.
+→ Closed (immutable) → Deleted (Admin-only tab) → purged after 3-month retention (hourly scheduled purge; `HSE_RETENTION_CRON` overrides the schedule).
 
 ## Technology Stack (ADR-08)
 

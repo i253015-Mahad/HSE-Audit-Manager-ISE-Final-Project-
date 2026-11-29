@@ -31,6 +31,40 @@ public interface SafetyReportRepository extends JpaRepository<SafetyReport, Long
     @Query("select r from SafetyReport r where r.id = :id and r.deleted = true")
     Optional<SafetyReport> lockDeletedById(@Param("id") Long id);
 
+    // ------------------------------------------------------------------
+    // Project closure (FR-32…FR-35) and retention purge (FR-39).
+    // ------------------------------------------------------------------
+
+    /** FR-32 warning count: approved, non-deleted reports still Open. */
+    @Query("""
+        select count(r) from SafetyReport r
+        where r.projectId = :projectId and r.deleted = false
+          and r.submissionStatus = hse.reporting.report.SubmissionStatus.APPROVED
+          and r.progressStatus = hse.reporting.report.ProgressStatus.OPEN
+        """)
+    long countOpenByProjectId(@Param("projectId") Long projectId);
+
+    /** FR-35 warning count: reports awaiting approval. */
+    long countByProjectIdAndSubmissionStatusAndDeletedFalse(Long projectId, SubmissionStatus submissionStatus);
+
+    /** FR-33: Open reports of the project, row-locked so a concurrent single close cannot interleave (EC-31). */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        select r from SafetyReport r
+        where r.projectId = :projectId and r.deleted = false
+          and r.submissionStatus = hse.reporting.report.SubmissionStatus.APPROVED
+          and r.progressStatus = hse.reporting.report.ProgressStatus.OPEN
+        """)
+    List<SafetyReport> lockOpenByProjectId(@Param("projectId") Long projectId);
+
+    /** FR-35: reports awaiting approval, row-locked so a concurrent approve/reject cannot interleave. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from SafetyReport r where r.projectId = :projectId and r.deleted = false and r.submissionStatus = hse.reporting.report.SubmissionStatus.PENDING_APPROVAL")
+    List<SafetyReport> lockPendingByProjectId(@Param("projectId") Long projectId);
+
+    /** FR-39: every report of the project in every state, including the Deleted tab. */
+    List<SafetyReport> findByProjectId(Long projectId);
+
     /** FR-06: observation date + location + type and identical brief description, excluding deleted reports. */
     @Query("""
         select count(v)

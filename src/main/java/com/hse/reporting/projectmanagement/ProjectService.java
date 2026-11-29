@@ -4,9 +4,8 @@ import com.hse.reporting.useraccess.access.ManagerDirectory;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Project Management use cases (architecture §5.3.B; PRD FR-30…FR-36).
@@ -25,45 +24,23 @@ public class ProjectService {
 
     private final ProjectStore projects;
 
-    /**
-     * Port to the Safety Report Management module (Eman). Injected as
-     * {@link ObjectProvider} so the application still runs before her bean
-     * exists — the interim {@link ProjectReportSummary#DEFAULT} returns 0 /
-     * no-op with loud TODO(EMAN) markers.
-     */
-    private final ObjectProvider<ProjectReportSummary> reportSummary;
-
-    /** Fixed port for unit tests; {@code null} in production (uses the provider). */
-    private final ProjectReportSummary fixedReportSummary;
+    /** Port to Safety Report Management: closure side-effects on a project's reports (flow 9.4). */
+    private final ProjectReportSummary reports;
 
     /** Company account directory — a Manager email must be a MANAGER account (BR-19). */
     private final ManagerDirectory managerDirectory;
 
-    @Autowired
+    /** Port to Administration and Oversight: audit entry for a Manager reassignment (FR-45/FR-46). */
+    private final ProjectAuditTrail auditTrail;
+
     public ProjectService(ProjectStore projects,
-                          ObjectProvider<ProjectReportSummary> reportSummary,
-                          ManagerDirectory managerDirectory) {
+                          ProjectReportSummary reports,
+                          ManagerDirectory managerDirectory,
+                          ProjectAuditTrail auditTrail) {
         this.projects = projects;
-        this.reportSummary = reportSummary;
-        this.fixedReportSummary = null;
+        this.reports = reports;
         this.managerDirectory = managerDirectory;
-    }
-
-    /** Test seam: fixed port implementations directly. */
-    ProjectService(ProjectStore projects, ProjectReportSummary reportSummary,
-                   ManagerDirectory managerDirectory) {
-        this.projects = projects;
-        this.reportSummary = null;
-        this.fixedReportSummary = reportSummary;
-        this.managerDirectory = managerDirectory;
-    }
-
-    private ProjectReportSummary reports() {
-        if (fixedReportSummary != null) {
-            return fixedReportSummary;
-        }
-        ProjectReportSummary port = reportSummary != null ? reportSummary.getIfAvailable() : null;
-        return port != null ? port : ProjectReportSummary.DEFAULT;
+        this.auditTrail = auditTrail;
     }
 
     // ------------------------------------------------------------------ FR-30 / FR-31
@@ -103,7 +80,10 @@ public class ProjectService {
      * The new Manager gains pending approvals and existing reports; the
      * previous Manager loses them (visibility is query-scoped — Eman's side).
      * Refused when no Manager is set (use assign) or when closed (FR-36).
+     * The change is audited (FR-45, FR-46) in the same transaction, so a failed
+     * audit write rolls the reassignment back.
      */
+    @Transactional
     public Project reassignManager(Long projectId, String newManagerEmail) {
         Project project = requireOpen(projectId);
         if (project.getManagerEmail() == null || project.getManagerEmail().isBlank()) {
@@ -115,19 +95,22 @@ public class ProjectService {
             throw new ProjectValidationException("\"" + trimmed + "\" is already the Manager of \""
                     + project.getName() + "\" — enter a different Manager's email to reassign.");
         }
+        String previous = project.getManagerEmail();
         project.setManagerEmail(requireEmail(trimmed, project));
-        return projects.save(project);
+        Project saved = projects.save(project);
+        auditTrail.managerReassigned(saved.getId(), saved.getName(), previous, saved.getManagerEmail());
+        return saved;
     }
 
     // ------------------------------------------------------------------ FR-32…FR-35 (flow 9.4)
 
     /** Warning inputs for the closure confirmation page (FR-32 / FR-35). */
     public long countOpenReports(Long projectId) {
-        return reports().countOpen(projectId);
+        return reports.countOpen(projectId);
     }
 
     public long countPendingReports(Long projectId) {
-        return reports().countPending(projectId);
+        return reports.countPending(projectId);
     }
 
     /**
@@ -135,12 +118,14 @@ public class ProjectService {
      * reports, discard all Pending Approval reports, then close the project
      * and stamp {@code closedAt} (exact timestamp starts the 3-month
      * retention window, NFR-03). Declining the confirmation never reaches
-     * this method (FR-34 — controller simply does nothing).
+     * this method (FR-34 — controller simply does nothing). One transaction:
+     * if any step fails, no report or project change survives.
      */
+    @Transactional
     public Project closeConfirmed(Long projectId) {
         Project project = requireOpen(projectId);
-        reports().closeAllOpen(projectId);   // FR-33
-        reports().discardPending(projectId); // FR-35 (pending discarded on confirm)
+        reports.closeAllOpen(projectId);   // FR-33
+        reports.discardPending(projectId); // FR-35 (pending discarded on confirm)
         project.setState(Project.State.CLOSED);
         project.setClosedAt(LocalDateTime.now()); // NFR-03 retention start
         return projects.save(project);
