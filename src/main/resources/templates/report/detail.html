@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: headWithSite('Report ' + ${reference})}"></head>
+<body>
+
+<header th:replace="~{fragments :: topbar}"></header>
+
+<main class="container">
+
+    <!-- Flash messages from approve/reject/resubmit -->
+    <div class="alert" th:if="${decisionSuccess}" th:text="${decisionSuccess}">Saved</div>
+    <div class="alert alert-error" th:if="${decisionError}" th:text="${decisionError}">Error</div>
+
+    <!-- Header: reference, status badge, progress (FR-09) -->
+    <section class="card">
+        <div class="card-header">
+            <h1 th:text="${reference}">RPT-0001</h1>
+            <span class="badge"
+                  th:classappend="${report.submissionStatus.name() == 'APPROVED'
+                      ? (report.progressStatus != null and report.progressStatus.name() == 'CLOSED' ? 'status-closed' : 'status-open')
+                      : (report.submissionStatus.name() == 'REJECTED' ? 'status-rejected' : 'status-pending-approval')}"
+                  th:text="${report.submissionStatus.name() == 'APPROVED'
+                      ? (report.progressStatus != null and report.progressStatus.name() == 'CLOSED' ? 'Closed' : 'Open')
+                      : (report.submissionStatus.name() == 'REJECTED' ? 'Rejected' : 'Pending Approval')}">Open</span>
+        </div>
+        <p class="detail-field"><strong>Progress:</strong>
+            <span th:if="${report.submissionStatus.name() == 'APPROVED'}"
+                  th:text="${report.progressStatus != null and report.progressStatus.name() == 'CLOSED' ? 'Closed' : 'Open'}">Open</span>
+            <span th:if="${report.submissionStatus.name() == 'PENDING_APPROVAL'}"
+                  class="muted">Not applicable — awaiting Manager approval</span>
+            <span th:if="${report.submissionStatus.name() == 'REJECTED'}"
+                  class="muted">Not applicable — awaiting Inspector revision</span>
+        </p>
+        <p class="detail-field"><strong>Project:</strong> <span th:text="${projectName}">Project name</span></p>
+        <p class="detail-field"><strong>Submitted:</strong> <span th:text="${report.submittedAt}">date</span></p>
+    </section>
+
+    <!-- Rejection banner (FR-11) — shown only while Rejected -->
+    <section class="card" th:if="${report.submissionStatus.name() == 'REJECTED'}">
+        <div class="card-header">
+            <h2>Rejected report</h2>
+            <span class="card-note">FR-11</span>
+        </div>
+        <p class="detail-field"><strong>Rejection reason:</strong>
+            <span th:text="${report.rejectionReason}">reason</span></p>
+        <div class="actions" th:if="${canEdit}">
+            <a class="btn primary" th:href="@{/reports/{id}/edit(id=${report.id})}">Edit &amp; resubmit</a>
+        </div>
+    </section>
+
+    <!-- Observer details (FR-07) -->
+    <section class="card">
+        <div class="card-header"><h2>Observer details</h2></div>
+        <p class="detail-field"><strong>Name:</strong> <span th:text="${report.observerName}">name</span></p>
+        <p class="detail-field"><strong>Badge No:</strong> <span th:text="${report.observerBadgeNo}">badge</span></p>
+        <p class="detail-field"><strong>Title:</strong> <span th:text="${report.observerTitle}">title</span></p>
+        <p class="detail-field"><strong>Company:</strong> <span th:text="${report.observerCompany}">company</span></p>
+        <p class="detail-field"><strong>Designated Manager:</strong> <span th:text="${report.managerEmail}">manager</span></p>
+    </section>
+
+    <!-- Observation details (FR-02…FR-05) -->
+    <section class="card">
+        <div class="card-header"><h2>Observation details</h2></div>
+        <p class="detail-field"><strong>Date:</strong> <span th:text="${report.observationDate}">date</span></p>
+        <p class="detail-field"><strong>Time:</strong> <span th:text="${report.observationTime}">time</span></p>
+        <p class="detail-field"><strong>Location / Area:</strong> <span th:text="${report.location}">location</span></p>
+        <p class="detail-field"><strong>Type:</strong>
+            <span th:text="${report.observationType.name() == 'ACCIDENT' ? 'Accident' : 'Inspection finding'}">Type</span>
+        </p>
+    </section>
+
+    <!-- Violations with photograph evidence (FR-07 / FR-44) -->
+    <section class="card" th:each="violation, iter : ${report.violations}">
+        <div class="card-header">
+            <h2 th:text="'Observation ' + ${iter.index + 1}">Observation 1</h2>
+            <span class="card-note" th:text="${violation.riskRating} + (${violation.riskRatingOther != null and violation.riskRatingOther != '' ? violation.riskRatingOther + ' ' : ''}) + 'risk'">risk</span>
+        </div>
+        <p class="detail-field"><strong>Brief description:</strong>
+            <span th:text="${violation.briefDescription}">description</span></p>
+        <p class="detail-field"><strong>Observation hazard:</strong>
+            <span th:text="${violation.observationHazard + (violation.observationHazardOther != null and violation.observationHazardOther != '' ? ' — ' + violation.observationHazardOther : '')}">hazard</span></p>
+        <p class="detail-field"><strong>Action recommended:</strong>
+            <span th:text="${violation.actionRecommended}">action</span></p>
+
+        <h4>Violator details</h4>
+        <p class="detail-field"><strong>Name:</strong> <span th:text="${violation.violatorName}">name</span></p>
+        <p class="detail-field"><strong>Badge No:</strong> <span th:text="${violation.violatorBadgeNo}">badge</span></p>
+        <p class="detail-field"><strong>Title:</strong> <span th:text="${violation.violatorTitle}">title</span></p>
+        <p class="detail-field"><strong>Task Incharge:</strong> <span th:text="${violation.taskIncharge}">task</span></p>
+
+        <h4>Photographs</h4>
+        <div class="photo-grid">
+            <th:block th:each="photo : ${photos}">
+                <a th:if="${photo.violationId == violation.id}" target="_blank" rel="noopener"
+                   th:href="@{/reports/{id}/photos/{pid}(id=${report.id}, pid=${photo.id})}">
+                    <img th:src="@{/reports/{id}/photos/{pid}(id=${report.id}, pid=${photo.id})}"
+                         th:alt="${photo.originalFileName}" loading="lazy">
+                    <span class="muted" th:text="${photo.originalFileName}">photo.jpg</span>
+                </a>
+            </th:block>
+            <p class="muted" th:unless="${#lists.contains(photos.![violationId], violation.id)}">No photographs attached.</p>
+        </div>
+    </section>
+
+    <!-- Version history (FR-44) — supplied only for Manager/Admin (Inspector sees current version) -->
+    <section class="card" th:if="${!#lists.isEmpty(versions)}">
+        <div class="card-header">
+            <h2>Version history</h2>
+            <span class="card-note">Every submission and resubmission (FR-44)</span>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                <tr>
+                    <th scope="col">Version</th>
+                    <th scope="col">Submitted at</th>
+                    <th scope="col">Observation date</th>
+                    <th scope="col">Location</th>
+                    <th scope="col">Type</th>
+                    <th scope="col">Violations</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="version : ${versions}">
+                    <td th:text="'v' + ${version.versionNumber}">v1</td>
+                    <td th:text="${version.submittedAt}">timestamp</td>
+                    <td th:text="${version.observationDate}">date</td>
+                    <td th:text="${version.location}">location</td>
+                    <td th:text="${version.observationType.name() == 'ACCIDENT' ? 'Accident' : 'Inspection finding'}">type</td>
+                    <td>
+                        <ul class="version-violations">
+                            <li th:each="snapshot : ${version.violations}">
+                                <strong th:text="${snapshot.riskRating != null and snapshot.riskRating != '' ? snapshot.riskRating
+                                        : (snapshot.riskRatingOther != null and snapshot.riskRatingOther != '' ? snapshot.riskRatingOther : '—')}">risk</strong>
+                                <span th:text="${' — ' + snapshot.briefDescription}">description</span>
+                                <span class="muted"
+                                      th:if="${snapshot.violatorName != null and snapshot.violatorName != ''}"
+                                      th:text="${' · violator: ' + snapshot.violatorName}">violator</span>
+                            </li>
+                        </ul>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- Manager decision panel (FR-10 approve / FR-11 reject) — rendering only;
+         the POST handlers re-check role, assignment and state (ASR-01).
+         Deliberately last, after the whole report, so the Manager reads the
+         observation and its version history before deciding. -->
+    <section class="card" th:if="${canDecide}">
+        <div class="card-header">
+            <h2>Manager decision</h2>
+            <span class="card-note">Approve to Open, or reject with a reason</span>
+        </div>
+        <div class="actions">
+            <form class="inline" th:action="@{/reports/{id}/approve(id=${report.id})}" method="post">
+                <button class="primary" type="submit">Approve — move to Open</button>
+            </form>
+        </div>
+
+        <!-- The reason box stays collapsed until Reject is pressed. <details>
+             needs no JavaScript; th:open re-opens it when the server refused
+             the submitted reason, so the Manager can correct it in place. -->
+        <details class="reject-panel" th:open="${decisionError != null}">
+            <summary>Reject this report…</summary>
+            <form th:action="@{/reports/{id}/reject(id=${report.id})}" method="post">
+                <label class="reject-label" for="rejectReason">Rejection reason (required)</label>
+                <p class="reject-hint">The owning Inspector is notified in-system (FR-42).</p>
+                <textarea id="rejectReason" name="rejectReason" required
+                          placeholder="Explain what must be corrected before this report can be accepted."></textarea>
+                <div class="reject-actions">
+                    <button class="btn-reject-confirm" type="submit">Confirm rejection</button>
+                </div>
+            </form>
+        </details>
+    </section>
+
+    <link rel="stylesheet" th:href="@{/css/corrective-action.css}">
+
+    <!-- Corrective action (FR-20/FR-21): Manager and Admin only; Admin edits while Open -->
+    <section class="card" th:if="${scope.name() != 'INSPECTOR' and report.submissionStatus.name() == 'APPROVED'}">
+        <div class="card-header">
+            <h2>Corrective action</h2>
+            <span class="card-note" th:text="${report.progressStatus.name() == 'CLOSED' ? 'Read-only — report Closed' : 'Editable while Open'}">note</span>
+        </div>
+        <div class="ca-view" th:if="${correctiveAction != null}">
+            <p th:text="${correctiveAction.description}">text</p>
+            <span class="ca-meta" th:text="'Recorded by ' + ${correctiveAction.recordedBy} + ' · ' + ${#temporals.format(correctiveAction.updatedAt, 'dd MMM yyyy, HH:mm')}">meta</span>
+        </div>
+        <p class="ca-empty" th:if="${correctiveAction == null}">No corrective action recorded yet.</p>
+        <form class="ca-form" th:if="${canManageAction}" th:action="@{/reports/{id}/corrective-action(id=${report.id})}" method="post">
+            <label for="description" th:text="${correctiveAction != null ? 'Edit corrective action' : 'Record corrective action'}">Record corrective action</label>
+            <textarea id="description" name="description" required maxlength="4000"
+                      placeholder="Describe the action taken or required to resolve this report."
+                      th:text="${correctiveAction != null ? correctiveAction.description : ''}"
+                      oninput="document.getElementById('caCount').textContent = this.value.length + ' / 4000'"></textarea>
+            <span class="ca-count" id="caCount">0 / 4000</span>
+            <div class="ca-buttons">
+                <button class="primary" type="submit" th:text="${correctiveAction != null ? 'Update corrective action' : 'Save corrective action'}">Save</button>
+                <button class="ca-danger" type="submit" th:if="${correctiveAction != null}" formnovalidate
+                        th:formaction="@{/reports/{id}/corrective-action/delete(id=${report.id})}">Delete</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="card close-card" th:if="${canManageAction}">
+        <div class="card-header"><h2>Close report</h2><span class="card-note">Cannot be reopened</span></div>
+        <p class="close-note">Close this report once the matter is resolved. A Closed report and its corrective action can no longer be changed.</p>
+        <button type="button" class="btn-close-report" id="openCloseDialog">Close report…</button>
+        <dialog class="confirm-dialog" id="closeDialog">
+            <form method="post" th:action="@{/reports/{id}/close(id=${report.id})}">
+                <div class="confirm-body">
+                    <h3>Close this report?</h3>
+                    <p>This cannot be undone. The report will become Closed and can no longer be edited or reopened.</p>
+                </div>
+                <div class="confirm-actions">
+                    <button type="button" data-cancel>Cancel</button>
+                    <button type="submit" class="confirm-yes">Yes, close report</button>
+                </div>
+            </form>
+        </dialog>
+        <script th:src="@{/js/report-close.js}"></script>
+    </section>
+
+    <div class="actions">
+        <a class="button-link" th:href="@{/reports}">Back to report list</a>
+    </div>
+</main>
+
+</body>
+</html>

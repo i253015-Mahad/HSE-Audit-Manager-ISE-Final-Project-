@@ -116,6 +116,21 @@ public class SafetyReportService {
             resubmission.observationType(), resubmission.violations(), resubmission.submittedAt());
     }
 
+    /** FR-18/FR-19: only an Open approved report can take corrective action or be closed. */
+    public void requireOpen(SafetyReport report) {
+        requireLive(report);
+        if (report.getSubmissionStatus() != SubmissionStatus.APPROVED
+            || report.getProgressStatus() != ProgressStatus.OPEN) {
+            throw new BusinessRuleException("This report is not Open; a Closed report cannot be changed or reopened.");
+        }
+    }
+
+    /** FR-18: Open becomes Closed, without requiring evidence (AC-18). */
+    public void close(SafetyReport report) {
+        requireOpen(report);
+        report.closeNow();
+    }
+
     private void requireLive(SafetyReport report) {
         if (report.isDeleted()) {
             throw new BusinessRuleException("This report is in the Deleted tab and cannot be changed.");

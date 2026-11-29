@@ -23,6 +23,13 @@ spring:
   thymeleaf:
     cache: false
 
+  # Photographs: 10 MB each, 3 per violation (PhotoValidator). Spring's default is 1 MB per file
+  # and 10 MB per request, which rejected normal photos with HTTP 413.
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 200MB
+
 # Photographs live outside the database (ADR-06).
 hse:
   photos:
@@ -37,6 +44,8 @@ hse:
 
 server:
   port: 8080
+  tomcat:
+    max-swallow-size: 200MB
   servlet:
     session:
       timeout: 180m   # 3 hours (agreed with product owner, Slice 1)

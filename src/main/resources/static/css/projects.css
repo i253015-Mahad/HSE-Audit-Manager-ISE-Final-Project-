@@ -43,11 +43,13 @@
 
 /* Live filter (project-filter.js): feedback while the results are fetching. */
 
-#project-results {
+#project-results,
+#report-results {
     transition: opacity 120ms ease-in-out;
 }
 
-#project-results.is-updating {
+#project-results.is-updating,
+#report-results.is-updating {
     opacity: 0.55;
 }
 

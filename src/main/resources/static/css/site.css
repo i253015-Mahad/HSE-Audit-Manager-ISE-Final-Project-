@@ -438,6 +438,146 @@ a {
     margin: 0;
 }
 
+/* ---------- Report detail & decisions (Slice 4) ---------- */
+
+.detail-field {
+    margin: 0.35rem 0;
+}
+
+.actions {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    flex-wrap: wrap;
+    margin: 0.75rem 0 0;
+}
+
+.actions.right {
+    justify-content: flex-end;
+}
+
+.reject-panel textarea {
+    display: block;
+    width: 100%;
+    min-height: 5.5rem;
+    padding: 0.5rem 0.65rem;
+    font: inherit;
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    resize: vertical;
+}
+
+.reject-panel textarea:focus {
+    outline: 2px solid #2563eb;
+    outline-offset: 1px;
+}
+
+/* Reject control (FR-11): the reason box stays collapsed until the Manager
+   presses Reject. <details>/<summary> is the button — no JavaScript needed. */
+details.reject-panel {
+    margin: 0.75rem 0 0;
+}
+/* The card is flush (padding: 0), so the panel insets itself like .actions. */
+.card:has(> .card-header) > details.reject-panel {
+    margin: 0.75rem 1.25rem 1.25rem;
+}
+details.reject-panel[open] {
+    padding: 1rem 1.25rem;
+    border: 1px solid #fecaca;
+    border-radius: var(--radius);
+    background: #fef2f2;
+}
+details.reject-panel > summary {
+    display: inline-block;
+    padding: 0.45rem 0.9rem;
+    border: 1px solid var(--danger);
+    border-radius: var(--radius);
+    background: #fff;
+    color: var(--danger);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+}
+details.reject-panel > summary::-webkit-details-marker {
+    display: none;
+}
+details.reject-panel > summary:hover {
+    background: #fef2f2;
+}
+details.reject-panel[open] > summary {
+    margin-bottom: 0.9rem;
+}
+details.reject-panel > summary:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 1px;
+}
+.reject-label {
+    display: block;
+    font-weight: 600;
+}
+.reject-hint {
+    margin: 0.2rem 0 0.5rem;
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+.reject-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 0.9rem;
+}
+.btn-reject-confirm {
+    padding: 0.55rem 1.25rem;
+    border: 1px solid var(--danger);
+    border-radius: var(--radius);
+    background: var(--danger);
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.btn-reject-confirm:hover {
+    background: #991b1b;
+    border-color: #991b1b;
+}
+.btn-reject-confirm:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: 2px;
+}
+
+.photo-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+}
+
+.photo-grid a {
+    display: inline-block;
+    font-size: 0.83rem;
+    color: inherit;
+}
+
+.photo-grid img {
+    display: block;
+    width: 120px;
+    height: 90px;
+    object-fit: cover;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--surface);
+}
+
+.version-violations {
+    margin: 0.25rem 0 0.25rem 1rem;
+    padding: 0;
+}
+
+.version-violations li {
+    margin: 0.2rem 0;
+}
+
 /* ---------- Utilities ---------- */
 
 .visually-hidden {
