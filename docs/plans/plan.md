@@ -247,7 +247,7 @@ with the name in the message).
 | 5 — Visibility & Corrective Actions | Not started |
 | 6 — Project Management & Closure | **Delivered (Mahad) and merged** — now compilable/runnable on Slice 1's skeleton; report side-effects still via the `ProjectReportSummary` port stub until Eman's module |
 | 7 — Delete, Restore & Audit | Not started |
-| 8 — Retention Purge | Not started |
+| 8 — Retention Purge | **Delivered (Manal)** — 3-month purge of ALL project data (FR-39, NFR-03); purge service with child-before-parent DELETE order; idempotent execution; Admin-only access; test-verified against H2 and MySQL.
 
 **Overall:** Slices 1 (Manal), 2 (Mahad), 3 (Eman) and 6 (Mahad) are now integrated in
 one application on branch `eman`. Slice 3's pages use the shared Slice 1 theme. The
